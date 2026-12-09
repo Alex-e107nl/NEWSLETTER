@@ -268,6 +268,10 @@ function admin_audience_adminmenu()
     $var['log']['text'] = NLLAN_TAB_LOG;
     $var['log']['link'] = e_PLUGIN.'newsletter/admin_log.php';
     
+    // Preferences page
+    $var['preferences']['text'] = LAN_NL_PREFERENCES_TITLE;
+    $var['preferences']['link'] = e_PLUGIN.'newsletter/admin_preferences.php';
+    
     $icon = '<img src="'.e_PLUGIN.'newsletter/images/nl_32.png" alt="Newsletter" class="icon S32" />';
     $caption = '<span>'.LAN_PLUGIN_NEWSLETTER_NAME.'</span>';
     $var['_extras_']['icon'] = $icon;
