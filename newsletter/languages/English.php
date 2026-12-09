@@ -1,0 +1,55 @@
+<?php
+/*
+ * e107 website system
+ *
+ * Copyright (C) 2008-2016 e107 Inc (e107.org)
+ * Released under the terms and conditions of the
+ * GNU General Public License (http://www.gnu.org/licenses/gpl.txt)
+ *
+ * Plugin - newsletter
+ *
+*/
+
+
+return [
+    'NLLAN_MENU_CAPTION' => "Newsletter",
+    'NLLAN_48' => "You are subscribed to this newsletter - if you wish to unsubscribe please click the button below.",
+    'NLLAN_49' => "Are you sure you want to unsubscribe from this newsletter?",
+    'NLLAN_50' => "Click button to subscribe (your subscription address is",
+    'NLLAN_51' => "Unsubscribe",
+    'NLLAN_52' => "Subscribe",
+    'NLLAN_53' => "Are you sure you want to subscribe to this newsletter?",
+    'NLLAN_67' => "Archive overview",
+    'NLLAN_68' => "Invalid parameter defined",
+    'NLLAN_69' => "No sent newsletters available.",
+    'NLLAN_70' => "Selected newsletter does not exist",
+    'NLLAN_72' => "View archive",
+    'NLLAN_73' => "Enter your Email",
+    // v2.x - Public subscription form (front-end)
+    'LAN_NL_SUBSCRIBE_MENU_CAPTION' => "Subscribe Newsletter",
+    'LAN_NL_SUBSCRIBE_TITLE' => "Subscribe to our newsletter",
+    'LAN_NL_SUBSCRIBE_NAME' => "Name",
+    'LAN_NL_SUBSCRIBE_EMAIL' => "Email address",
+    'LAN_NL_SUBSCRIBE_EMAIL_PLACEHOLDER' => "your@email.com",
+    'LAN_NL_SUBSCRIBE_NAME_PLACEHOLDER' => "Your name",
+    'LAN_NL_SUBSCRIBE_BUTTON' => "Subscribe",
+    'LAN_NL_SUBSCRIBE_REQUIRED' => "Please fill in all required fields.",
+    'LAN_NL_SUBSCRIBE_INVALID_EMAIL' => "Please enter a valid email address.",
+    'LAN_NL_SUBSCRIBE_GDPR_CONSENT' => "I agree to my data being stored and processed for receiving the newsletter.",
+    'LAN_NL_SUBSCRIBE_GDPR_HELP' => "You can find our privacy policy here: [x]",
+    'LAN_NL_SUBSCRIBE_PRIVACY_POLICY' => "Privacy Policy",
+    'LAN_NL_SUBSCRIBE_GDPR_REQUIRED' => "You must agree to the privacy policy to subscribe.",
+    'LAN_NL_SUBSCRIBE_SUCCESS_NEW' => "Thank you for subscribing! You will receive our newsletter soon.",
+    'LAN_NL_SUBSCRIBE_SUCCESS_EXISTING' => "Thank you! You are now subscribed to our newsletter.",
+    'LAN_NL_SUBSCRIBE_ALREADY' => "You are already subscribed to our newsletter.",
+    'LAN_NL_SUBSCRIBE_ERROR' => "An error occurred while processing your subscription. Please try again later.",
+    'LAN_NL_SUBSCRIBE_TOKEN_ERROR' => "Invalid request. Refresh the page and try again.",
+    'LAN_NL_SUBSCRIBE_CAPTCHA_FAILED' => "Captcha verification failed. Please try again.",
+    'LAN_ENTER_CODE' => "Enter the code"
+];
+
+
+
+
+
+
