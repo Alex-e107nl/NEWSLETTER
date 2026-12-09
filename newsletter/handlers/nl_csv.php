@@ -125,6 +125,12 @@ class nl_csv
                 $name = trim($data[$nameCol]);
             }
 
+            // Name is required - skip row with error if missing
+            if (empty($name)) {
+                $errors[] = "Line {$lineNum}: Missing name for {$email}";
+                continue;
+            }
+
             $rows[] = [
                 'email' => strtolower($email),
                 'name'  => $name,

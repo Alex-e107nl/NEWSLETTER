@@ -32,15 +32,10 @@ if ($result && $row = $sql->db_Fetch()) {
 
 // No outer card wrapper - menu system provides the container
 
-// Show message based on login status
-if (USER) {
-    // Logged in - show subscription management or confirmation
-    $text .= "<p class='card-text'>You are logged in as <strong>".USERNAME."</strong>.</p>";
-    $text .= "<p class='small text-muted'>Use the newsletter options below to manage your subscriptions.</p>";
-} else {
-    // Not logged in - show subscribe form inline (no redirect)
-    
-    // Handle form submission if posted
+// Subscribe form shown to all visitors (logged-in or not)
+// Logged-in users can also use this to subscribe additional emails
+
+// Handle form submission if posted
     
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nl_subscribe'])) {
         
@@ -120,7 +115,7 @@ if (USER) {
                                     $password = nl_sign::nonce(16); // Random password
                                     
                                     $insertData = [
-                                        'user_loginname' => $tp->toDB($email),
+                                        'user_loginname' => $tp->toDB($name ?: $email),
                                         'user_email' => $tp->toDB($email),
                                         'user_name' => $tp->toDB($name ?: $email),
                                         'user_password' => password_hash($password, PASSWORD_DEFAULT),
@@ -177,7 +172,7 @@ if (!empty($success)) {
         // Name field (optional)
         $text .= "<div class='mb-3'>";
         $text .= "<label for='sub_name' class='form-label'>".LAN_NL_SUBSCRIBE_NAME."</label>";
-        $text .= "<input type='text' name='subscribe_name' id='sub_name' class='form-control' placeholder='".LAN_NL_SUBSCRIBE_NAME_PLACEHOLDER."' />";
+        $text .= "<input type='text' name='subscribe_name' id='sub_name' class='form-control' required placeholder='".LAN_NL_SUBSCRIBE_NAME_PLACEHOLDER."' />";
         $text .= "</div>";
         
         // GDPR checkbox if privacy policy is configured in core prefs
@@ -221,7 +216,6 @@ if (!empty($success)) {
     }
     
     $text .= "<p class='small text-muted mt-2 mb-0'>We respect your privacy. Unsubscribe at any time.</p>";
-}
 
 // Render with caption - menu system will use this as the card header title
 $ns->tablerender(LAN_NL_SUBSCRIBE_MENU_CAPTION, $text);

@@ -27,46 +27,7 @@ $ns = e107::getRender();
 $frm = e107::getForm();
 $tp = e107::getParser();
 
-// Helper function to send password setup email
-function nl_send_password_setup_email($email, $name) {
-    global $sql;
-    
-    // Generate secure token
-    $token = nl_sign::nonce(32);
-    
-    // Store in pending table (reuse for password setup)
-    $sql->createQueryBuilder()->insert('newsletter_pending')->values([
-        'pending_email'      => $tp->toDB($email),
-        'pending_name'       => $tp->toDB($name),
-        'pending_token'      => $token,
-        'pending_ip'         => e107::getIPHandler()->getIP(),
-        'pending_datestamp'  => time(),
-        'pending_confirmed'  => 0,
-    ])->execute();
-    
-    // Build password setup URL
-    $setupUrl = e_BASE.'newsletter/nl_account.php?email='.urlencode($email).'&token='.$token;
-    
-    // Send email using e107 mail manager
-    $mailManager = new e107MailManager();
-    
-    $subject = LAN_PLUGIN_NEWSLETTER_NAME.' - Set Your Password';
-    $message = "Hello ".htmlspecialchars($name).",\n\n";
-    $message .= "You have been added to our newsletter list. To activate your account and set a password, please click the link below:\n\n";
-    $message .= $setupUrl."\n\n";
-    $message .= "This link will expire in 24 hours.\n\n";
-    $message .= "Best regards,\n".LAN_SITENAME;
-    
-    $mailManager->saveEmail([
-        'to' => $email,
-        'from' => PREF['site_email'],
-        'subject' => $subject,
-        'html_message' => nl_convert_to_html($message),
-        'template' => 'newsletter_password_setup', // Template name (optional)
-    ]);
-    
-    return true;
-}
+
 
 // Helper to convert plain text to simple HTML
 function nl_convert_to_html($text) {
@@ -91,8 +52,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $email = trim($_POST['manual_email']);
         $name = trim(varset($_POST['manual_name'], ''));
         
-        
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        if (empty($name)) {
+            $mes->addError('Please enter a name for the subscriber');
+        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $mes->addError('Invalid email address');
         } else {
             // Check if already exists in user table with NEWSLETTER class
@@ -126,10 +88,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     // Build minimal required fields based on e107 user table structure
                     // Note: column is 'user_join' not 'user_joined', and there's no 'user_active' in this version
                     $userData = [
-                        'user_loginname' => $tp->toDB($email),
+                        'user_loginname' => $tp->toDB($name),
                         'user_email'     => $tp->toDB($email),
                         'user_password'  => password_hash($randomPass, PASSWORD_DEFAULT),
-                        'user_name'      => $tp->toDB($name ?: substr($email, 0, strpos($email, '@'))),
+                        'user_name'      => $tp->toDB($name),
                         'user_join'      => time(), // Correct column name!
                         'user_class'     => '3', // NEWSLETTER class
                     ];
@@ -160,13 +122,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $newUserId = intval($row['id']);
                         }
                         
-                        // Send password setup email
-                        try {
-                            nl_send_password_setup_email($email, $name ?: substr($email, 0, strpos($email, '@')));
-                            $mes->addSuccess("Created user account for {$email} and sent password setup email");
-                        } catch (Exception $e) {
-                            $mes->addWarning("User created but failed to send password setup email");
-                        }
+                        $mes->addSuccess("Subscriber {$name} ({$email}) added successfully.");
                     } else {
                         $mes->addError("Failed to create user account");
                     }
@@ -176,8 +132,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         
-        e107::redirect(e_SELF);
-        exit;
+        // No redirect - let messages render on this page load
     }
     
     // CSV import preview/confirm
@@ -218,21 +173,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             
             $imported = 0;
-            $skipped = 0;
+            $skippedDuplicates = [];
+            $skippedErrors = [];
             
             foreach ($preview['rows'] as $row) {
                 $email = $row['email'];
                 $name = $row['name'];
                 
+                // Skip rows without name (shouldn't happen after CSV validation, but safety check)
+                if (empty($name)) {
+                    $skippedErrors[] = "{$email} (missing name)";
+                    continue;
+                }
                 
-                // Check if exists
+                // Check if email already exists
                 $existing = $sql->createQueryBuilder()
                     ->select('user_id')->from('user')
                     ->where('user_email', $tp->toDB($email))
                     ->fetchRow();
                     
                 if ($existing) {
-                    $skipped++;
+                    $skippedDuplicates[] = $email;
                     continue;
                 }
                 
@@ -240,23 +201,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $randomPass = nl_sign::nonce(12);
                 
                 $userData = [
-                    'user_loginname' => $tp->toDB($email),
+                    'user_loginname' => $tp->toDB($name),
                     'user_email'     => $tp->toDB($email),
                     'user_password'  => password_hash($randomPass, PASSWORD_DEFAULT),
-                    'user_name'      => $tp->toDB($name ?: substr($email, 0, strpos($email, '@'))),
+                    'user_name'      => $tp->toDB($name),
                     'user_join'      => time(), // Correct column name!
                     'user_class'     => '3', // NEWSLETTER class
                 ];
                 
                 if ($sql->createQueryBuilder()->insert('user')->valuesTyped($userData)->execute()) {
                     $imported++;
-                    
-                    // Send password setup email
-                    try {
-                        nl_send_password_setup_email($email, $name ?: substr($email, 0, strpos($email, '@')));
-                    } catch (Exception $e) {
-                        // Don't fail the import if email fails, just log it
-                    }
                 } else {
                     $skipped++;
                 }
@@ -264,9 +218,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             
             unset($_SESSION['nl_import_preview']);
             
-            $mes->addSuccess("Import complete: {$imported} added (password setup emails sent), {$skipped} skipped (duplicates)");
-            e107::redirect(e_SELF);
-            exit;
+            $skippedTotal = count($skippedDuplicates) + count($skippedErrors);
+            $summaryMsg = "Import complete: {$imported} subscriber(s) added.";
+            if (!empty($skippedDuplicates)) {
+                $summaryMsg .= ' Skipped ' . count($skippedDuplicates) . ' duplicate(s): ' . implode(', ', array_slice($skippedDuplicates, 0, 10));
+                if (count($skippedDuplicates) > 10) { $summaryMsg .= ' ...and ' . (count($skippedDuplicates) - 10) . ' more.'; }
+            }
+            if (!empty($skippedErrors)) {
+                $summaryMsg .= ' Errors: ' . implode(', ', array_slice($skippedErrors, 0, 5));
+                if (count($skippedErrors) > 5) { $summaryMsg .= ' ...and ' . (count($skippedErrors) - 5) . ' more.'; }
+            }
+            
+            if ($imported > 0) {
+                $mes->addSuccess($summaryMsg);
+            } else {
+                $mes->addWarning('No subscribers were imported. ' . $summaryMsg);
+            }
+            // No redirect - let messages render on this page load
         }
     }
     
@@ -359,12 +327,8 @@ switch ($activeTab) {
     default:
         // Main recipients page - enhanced for non-experts
         
-        // Introduction text explaining what this page does
-        $text .= "<div class='alert alert-info'>";
-        $text .= "<h4>".NLLAN_TAB_RECIPIENTS."</h4>";
-        $text .= "<p>This is where you manage your newsletter subscribers. You can add people manually one by one, or import a CSV file with multiple names at once.</p>";
-        $text .= "<p><strong>Important:</strong> All imported users will be registered as regular e107 members with the 'Newsletter' user class enabled. They can later reset their password and log in to your site if they want to become full members.</p>";
-        $text .= "</div>";
+        // Introduction text (plain, no alert box)
+        $text .= "<p class='text-muted'>Add subscribers manually one by one, or import a CSV file with multiple names at once. Imported users are registered as e107 members with the Newsletter class enabled.</p>";
         
         // Manual add form - clearly labeled
         $text .= "<h3>".NLLAN_IMPORT_MANUAL."</h3>";
@@ -378,7 +342,7 @@ switch ($activeTab) {
         $text .= "</td></tr>";
         
         $text .= "<tr><td>".NLLAN_NAME_FIELD."</td><td>";
-        $text .= $frm->text('manual_name', '', 100, ['class' => 'form-control']);
+        $text .= $frm->text('manual_name', '', 100, ['class' => 'form-control', 'required' => true]);
         $text .= "</td></tr>";
         
         // Removed "Add to Newsletter" dropdown - recipients are managed via class 3 only
