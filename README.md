@@ -12,11 +12,12 @@ A complete newsletter solution for [e107 CMS](https://e107.org) v2.x with double
 - **Delivery log** — full audit trail of sent/failed emails with error details
 - **Preferences** — optional captcha on subscribe forms, include site logo and latest news items in newsletters
 - **Fully translated** — English and Dutch included; all UI text uses language constants (no hardcoded strings)
+- **Requires e107 v2.3.13+** — built and tested against this stable release
 
 ## 🛠 Tech Stack
 
 ![PHP](https://img.shields.io/badge/PHP-%E2%89%A58.3-777BB4?logo=php&logoColor=white)
-![e107 CMS](https://img.shields.io/badge/e107%20CMS-v2.x-orange)
+![e107 CMS](https://img.shields.io/badge/e107%20CMS-%E2%89%A52.3.13-orange)
 ![MySQL](https://img.shields.io/badge/MySQL%2FMariaDB-supported-4479A1?logo=mysql&logoColor=white)
 ![License](https://img.shields.io/badge/license-GPL%20v3-blue)
 
@@ -24,7 +25,7 @@ Built as a native e107 plugin — no external dependencies. Uses e107 core APIs 
 
 ## 📋 Prerequisites
 
-- e107 CMS v2.x installed and running
+- e107 CMS **v2.3.13 or higher** installed and running (older versions are not supported)
 - PHP 8.3 or higher
 - MySQL / MariaDB database
 - Working SMTP configuration (Admin → e107 Preferences → Email) — required for double opt-in confirmation emails

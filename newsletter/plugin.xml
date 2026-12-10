@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="iso-8859-1"?>
-<e107Plugin name="Newsletter" lan="LAN_PLUGIN_NEWSLETTER_NAME" version="2.6" date="2026-12-10" compatibility="2.0" installRequired="true">
+<e107Plugin name="Newsletter" lan="LAN_PLUGIN_NEWSLETTER_NAME" version="2.6" date="2026-12-10" compatibility="2.3.13" installRequired="true">
 	<author name="Alex-e107nl" url="https://e107.nl" />
 	<description lan="LAN_PLUGIN_NEWSLETTER_DESCRIPTION">Provides a quick and easy way to configure and send newsletters.</description>
 	<folder>newsletter</folder>
