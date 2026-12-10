@@ -42,6 +42,16 @@ define("LAN_NL_SUBSCRIBE_GDPR_CONSENT", "Ik ga ermee akkoord dat mijn gegevens w
 define("LAN_NL_SUBSCRIBE_GDPR_HELP", "Je kunt ons privacypolicy hier vinden: [x]");
 define("LAN_NL_SUBSCRIBE_PRIVACY_POLICY", "Privacybeleid");
 define("LAN_NL_SUBSCRIBE_GDPR_REQUIRED", "Je moet akkoord gaan met het privacybeleid om je in te schrijven.");
+define("LAN_NL_SUBSCRIBE_PRIVACY_NOTE", "Wij respecteren je privacy. Je kunt je op elk moment afmelden.");
+define("LAN_NL_SUBSCRIBE_PENDING_CONFIRMATION", "Bedankt! We hebben een bevestigingsmail gestuurd naar %s. Controleer uw inbox en klik op de link om uw inschrijving te voltooien.");
+define("LAN_NL_CONFIRM_INVALID_LINK", "Ongeldige of verlopen bevestigingslink.");
+define("LAN_NL_CONFIRM_EXPIRED", "Uw bevestigingslink is verlopen. Schrijf u opnieuw in.");
+define("LAN_NL_CONFIRM_ALREADY_SUBSCRIBED", "U bent al ingeschreven op onze nieuwsbrief.");
+define("LAN_NL_CONFIRM_SUCCESS", "Bedankt! Uw inschrijving (%s) is nu bevestigd.");
+define("LAN_NL_CONFIRM_ERROR", "Er is een fout opgetreden bij het bevestigen van uw inschrijving. Probeer het opnieuw.");
+define("LAN_NL_CONFIRM_EMAIL_SUBJECT", "Bevestig uw nieuwsbriefinschrijving a.u.b.");
+define("LAN_NL_CONFIRM_EMAIL_BODY", "Hallo [NAAM],\n\nU heeft gevraagd om u in te schrijven op onze nieuwsbrief. Klik op de onderstaande link om te bevestigen:\n\n[BEVESTIG_LINK]\n\nDeze link verloopt over 24 uur. Als u dit niet hebt aangevraagd, negeer dan deze e-mail.");
+define("LAN_NL_CONFIRM_BUTTON", "Inschrijving bevestigen");
 define("LAN_NL_SUBSCRIBE_SUCCESS_NEW", "Bedankt voor je inschrijving! Je ontvangt binnenkort onze nieuwsbrief.");
 define("LAN_NL_SUBSCRIBE_SUCCESS_EXISTING", "Bedankt! Je bent nu ingeschreven voor onze nieuwsbrief.");
 define("LAN_NL_SUBSCRIBE_ALREADY", "Je bent al ingeschreven voor onze nieuwsbrief.");
@@ -49,3 +59,8 @@ define("LAN_NL_SUBSCRIBE_ERROR", "Er is een fout opgetreden bij het verwerken va
 define("LAN_NL_SUBSCRIBE_TOKEN_ERROR", "Ongeldige aanvraag. Vernieuw de pagina en probeer het opnieuw.");
 define("LAN_NL_SUBSCRIBE_CAPTCHA_FAILED", "Captcha verificatie mislukt. Probeer het opnieuw.");
 define("LAN_ENTER_CODE", "Voer de code in");
+
+define("NLLAN_NO_SUBSCRIBERS_HELP", "Om ontvangers toe te voegen, gebruik het formulier 'Handmatige invoer' hierboven of importeer een CSV-bestand. Alle geïmporteerde gebruikers krijgen automatisch de Newsletter-klasse (ID 3).");
+define("NLLAN_SUBSCRIBER_ADDED", "Abonnee %s (%s) succesvol toegevoegd.");
+define("NLLAN_CONFIRM_IMPORT", "Import bevestigen (%d gebruikers)");
+define("NLLAN_IMPORT_COMPLETE", "Import voltooid: %d abonnee(s) toegevoegd.");

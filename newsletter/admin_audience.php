@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 /**
  * e107 Newsletter Plugin v2.0 - Recipients Management
  * 
@@ -53,9 +53,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $name = trim(varset($_POST['manual_name'], ''));
         
         if (empty($name)) {
-            $mes->addError('Please enter a name for the subscriber');
+            $mes->addError(NLLAN_NAME_REQUIRED);
         } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $mes->addError('Invalid email address');
+            $mes->addError(NLLAN_INVALID_EMAIL);
         } else {
             // Check if already exists in user table with NEWSLETTER class
             $existing = $sql->createQueryBuilder()
@@ -75,9 +75,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ->where('user_id', (int)$existing['user_id'])
                         ->execute();
                         
-                    $mes->addSuccess("User already existed - added Newsletter class");
+                    $mes->addSuccess(NLLAN_USER_EXISTS_CLASS_ADDED);
                 } else {
-                    $mes->addInfo("User already has Newsletter class");
+                    $mes->addInfo(NLLAN_USER_HAS_CLASS);
                 }
             } else {
                 // Create new user with NEWSLETTER class (id 3)
@@ -122,12 +122,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $newUserId = intval($row['id']);
                         }
                         
-                        $mes->addSuccess("Subscriber {$name} ({$email}) added successfully.");
+                        $mes->addSuccess(sprintf(NLLAN_SUBSCRIBER_ADDED, $name, $email));
                     } else {
-                        $mes->addError("Failed to create user account");
+                        $mes->addError(NLLAN_USER_CREATE_FAILED);
                     }
                 } catch (Exception $e) {
-                    $mes->addError("Error creating user: " . $e->getMessage());
+                    $mes->addError(sprintf(NLLAN_USER_CREATE_ERROR, $e->getMessage()));
                 }
             }
         }
@@ -139,7 +139,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['import_csv'])) {
         
         if (!isset($_FILES['csv_file']) || $_FILES['csv_file']['error'] !== UPLOAD_ERR_OK) {
-            $mes->addError('Please select a CSV file');
+            $mes->addError(NLLAN_SELECT_CSV_FILE);
         } else {
             
             $error = nl_csv::validateUpload($_FILES['csv_file']);
@@ -153,7 +153,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 
                 
                 if (empty($result['rows'])) {
-                    $mes->addError('No valid rows found in CSV');
+                    $mes->addError(NLLAN_NO_VALID_ROWS);
                 } else {
                     $_SESSION['nl_import_preview'] = $result;
                     e107::redirect(e_SELF.'?tab=import_preview');
@@ -169,7 +169,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $preview = varset($_SESSION['nl_import_preview'], null);
         
         if (!$preview || empty($preview['rows'])) {
-            $mes->addError('Import session expired. Please upload again.');
+            $mes->addError(NLLAN_IMPORT_SESSION_EXPIRED);
         } else {
             
             $imported = 0;
@@ -219,20 +219,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             unset($_SESSION['nl_import_preview']);
             
             $skippedTotal = count($skippedDuplicates) + count($skippedErrors);
-            $summaryMsg = "Import complete: {$imported} subscriber(s) added.";
+            $summaryMsg = sprintf(NLLAN_IMPORT_COMPLETE, $imported);
             if (!empty($skippedDuplicates)) {
-                $summaryMsg .= ' Skipped ' . count($skippedDuplicates) . ' duplicate(s): ' . implode(', ', array_slice($skippedDuplicates, 0, 10));
-                if (count($skippedDuplicates) > 10) { $summaryMsg .= ' ...and ' . (count($skippedDuplicates) - 10) . ' more.'; }
+                $summaryMsg .= ' ' . sprintf(NLLAN_SKIPPED_DUPLICATES, count($skippedDuplicates), implode(', ', array_slice($skippedDuplicates, 0, 10)));
+                if (count($skippedDuplicates) > 10) { $summaryMsg .= ' ' . sprintf(NLLAN_AND_MORE, count($skippedDuplicates) - 10); }
             }
             if (!empty($skippedErrors)) {
-                $summaryMsg .= ' Errors: ' . implode(', ', array_slice($skippedErrors, 0, 5));
-                if (count($skippedErrors) > 5) { $summaryMsg .= ' ...and ' . (count($skippedErrors) - 5) . ' more.'; }
+                $summaryMsg .= ' ' . NLLAN_ERRORS_LABEL . ' ' . implode(', ', array_slice($skippedErrors, 0, 5));
+                if (count($skippedErrors) > 5) { $summaryMsg .= ' ' . sprintf(NLLAN_AND_MORE, count($skippedErrors) - 5); }
             }
             
             if ($imported > 0) {
                 $mes->addSuccess($summaryMsg);
             } else {
-                $mes->addWarning('No subscribers were imported. ' . $summaryMsg);
+                $mes->addWarning(NLLAN_IMPORT_NONE . ' ' . $summaryMsg);
             }
             // No redirect - let messages render on this page load
         }
@@ -245,6 +245,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+// Handle pending confirmation actions
+if (isset($_POST['delete_pending_id'])) {
+    $pendingId = intval($_POST['delete_pending_id']);
+    $sql->db_Query("DELETE FROM ".MPREFIX."newsletter_pending WHERE pending_id=" . $pendingId);
+    $mes->addSuccess(NLLAN_PENDING_DELETED);
+    e107::redirect(e_SELF);
+    exit;
+}
+
+if (isset($_POST['clean_expired_pending'])) {
+    $count = $serverTime = time() + (int)e107::getPref('time_offset');
+            $sql->db_Query("DELETE FROM ".MPREFIX."newsletter_pending WHERE expires_at < " . $serverTime);
+    $mes->addSuccess(sprintf(NLLAN_CLEANED_EXPIRED, $count));
+    e107::redirect(e_SELF);
+    exit;
+}
 // Get list of newsletters for dropdown
 $newsletters = $sql->createQueryBuilder()->select('newsletter_id', 'newsletter_title')
     ->from('newsletter')->where('newsletter_parent', 0)->fetchAll();
@@ -268,7 +284,7 @@ function admin_audience_adminmenu()
     $var['log']['text'] = NLLAN_TAB_LOG;
     $var['log']['link'] = e_PLUGIN.'newsletter/admin_log.php';
     
-    // Preferences page
+            // Preferences page
     $var['preferences']['text'] = LAN_NL_PREFERENCES_TITLE;
     $var['preferences']['link'] = e_PLUGIN.'newsletter/admin_preferences.php';
     
@@ -285,27 +301,27 @@ switch ($activeTab) {
         $preview = varset($_SESSION['nl_import_preview'], null);
         
         if (!$preview) {
-            $mes->addWarning('No import data available');
+            $mes->addWarning(NLLAN_NO_IMPORT_DATA);
             e107::redirect(e_SELF);
             exit;
         }
         
-        $text .= "<h3>CSV Import Preview</h3>";
-        $text .= "<p>Found ".count($preview['rows'])." valid rows. Errors: ".count($preview['errors'])."</p>";
+        $text .= "<h3>".NLLAN_CSV_PREVIEW_HEADING."</h3>";
+        $text .= "<p>".sprintf(NLLAN_FOUND_VALID_ROWS, count($preview['rows']), count($preview['errors']))."</p>";
         
         if (!empty($preview['errors'])) {
-            $text .= "<div class='alert alert-warning'><strong>Warnings:</strong><ul>";
+            $text .= "<div class='alert alert-warning'><strong>".NLLAN_WARNINGS_LABEL."</strong><ul>";
             foreach (array_slice($preview['errors'], 0, 10) as $err) {
                 $text .= "<li>".htmlspecialchars($err)."</li>";
             }
             if (count($preview['errors']) > 10) {
-                $text .= "<li>... and ".(count($preview['errors'])-10)." more</li>";
+                $text .= "<li>".sprintf(NLLAN_AND_MORE, count($preview['errors'])-10)."</li>";
             }
             $text .= "</ul></div>";
         }
         
         $text .= "<table class='table adminlist'>";
-        $text .= "<tr><th>Email</th><th>Name</th><th>Line</th></tr>";
+        $text .= "<tr><th>".NLLAN_LOG_EMAIL."</th><th>".NLLAN_NAME."</th><th>".NLLAN_LINE."</th></tr>";
         
         foreach (array_slice($preview['rows'], 0, 20) as $row) {
             $text .= "<tr>";
@@ -316,23 +332,93 @@ switch ($activeTab) {
         }
         
         if (count($preview['rows']) > 20) {
-            $text .= "<tr><td colspan='3'><em>... and ".(count($preview['rows'])-20)." more rows</em></td></tr>";
+            $text .= "<tr><td colspan='3'><em>".sprintf(NLLAN_MORE_ROWS, count($preview['rows'])-20)."</em></td></tr>";
         }
         
         $text .= "</table>";
         
         $text .= "<form action='".e_SELF."' method='post'>";
         $text .= "<div class='buttons-bar center'>";
-        $text .= "<input type='submit' name='confirm_import' value='Confirm Import (" . count($preview['rows']) . " users)' class='btn btn-primary' /> ";
-        $text .= "<a href='".e_SELF."' class='btn btn-secondary'>Cancel</a>";
+        $text .= "<input type='submit' name='confirm_import' value='" . sprintf(NLLAN_CONFIRM_IMPORT, count($preview['rows'])) . "' class='btn btn-primary' /> ";
+        $text .= "<a href='".e_SELF."' class='btn btn-secondary'>".NLLAN_CANCEL."</a>";
         $text .= "</div></form>";
         break;
         
     default:
         // Main recipients page - enhanced for non-experts
         
+                // Pending confirmations section (integrated, collapsible)
+        $pendingResult = $sql->db_Select("newsletter_pending", "*", "", false, "pending_expires_at ASC");
+        $pendingCount = 0;
+        if ($pendingResult) {
+            while ($row = $sql->db_Fetch()) {
+                $pendingCount++;
+            }
+        }
+        
+        if ($pendingCount > 0) {
+        $text .= "<div class='card mt-4' id='pendingFormAccordion'>";
+        $text .= "<div class='card-header d-flex justify-content-between align-items-center' style='cursor: pointer;' onclick='togglePendingSection()'>";
+        $text .= "<h3 class='mb-0' style='margin: 0;'>" . NLLAN_PENDING_TITLE . " (" . $pendingCount . ")</h3>";
+        $text .= "<span id='pendingToggleIcon' style='font-size: 1.5em; font-weight: bold;'>+</span>";
+        $text .= "</div>";
+            $text .= "<div id='pendingSection' class='accordion-content' style='display:none;'>";
+            $text .= "<div class='card-body'>";
+            
+            // Clean expired on page load
+            $serverTime = time() + (int)e107::getPref('time_offset');
+            $sql->db_Query("DELETE FROM ".MPREFIX."newsletter_pending WHERE expires_at < " . $serverTime);
+            
+            // Re-fetch after cleanup
+            $pendingResult = $sql->db_Select("newsletter_pending", "*", "", false, "pending_expires_at ASC");
+            $pendingList = [];
+            if ($pendingResult) {
+                while ($row = $sql->db_Fetch()) {
+                    $pendingList[] = $row;
+                }
+            }
+            
+            if (empty($pendingList)) {
+                $text .= "<p class='text-muted'>" . NLLAN_NO_PENDING . "</p>";
+            } else {
+                $text .= "<table class='table adminlist'>";
+                $text .= "<tr><th>" . NLLAN_EMAIL_FIELD . "</th><th>" . NLLAN_NAME_FIELD . "</th><th>" . NLLAN_SUBMITTED . "</th><th>" . NLLAN_EXPIRES_IN . "</th><th>" . NLLAN_ACTIONS . "</th></tr>";
+                
+                foreach ($pendingList as $item) {
+                    // Use server time directly (should match database timestamps)
+                    $expiresIn = $item['pending_expires_at'] - time();
+                    $hoursLeft = floor($expiresIn / 3600);
+                    $minutesLeft = floor(($expiresIn % 3600) / 60);
+                    
+                    $text .= "<tr>";
+                    $text .= "<td>" . htmlspecialchars($item['pending_email']) . "</td>";
+                    $text .= "<td>" . htmlspecialchars($item['pending_name']) . "</td>";
+                    $text .= "<td>" . date('Y-m-d H:i', $item['pending_created_at']) . "</td>";
+                    $text .= "<td>" . sprintf(NLLAN_TIME_LEFT, $hoursLeft, $minutesLeft) . "</td>";
+                    $text .= "<td>";
+                    $text .= "<form action='" . e_SELF . "' method='post' style='display:inline;' onsubmit=\"return confirm('" . NLLAN_CONFIRM_DELETE_PENDING . "');\">";
+                    $text .= "<input type='hidden' name='delete_pending_id' value='" . intval($item['pending_id']) . "' />";
+                    $text .= "<button type='submit' class='btn btn-sm btn-outline-danger'>" . NLLAN_DELETE . "</button>";
+                    $text .= "</form>";
+                    $text .= "</td>";
+                    $text .= "</tr>";
+                }
+                
+                $text .= "</table>";
+                
+                // Bulk action
+                $text .= "<div class='mt-3'>";
+                $text .= "<form action='" . e_SELF . "' method='post' style='display:inline;'>";
+                $text .= "<input type='hidden' name='clean_expired_pending' value='1' />";
+                $text .= "<button type='submit' class='btn btn-secondary'>" . NLLAN_CLEAN_EXPIRED . "</button>";
+                $text .= "</form>";
+                $text .= "</div>";
+            }
+            
+            $text .= "</div></div></div>";
+        }
         // Introduction text (plain, no alert box)
-        $text .= "<p class='text-muted'>Add subscribers manually one by one, or import a CSV file with multiple names at once. Imported users are registered as e107 members with the Newsletter class enabled.</p>";
+        $text .= "<p class='text-muted'>".NLLAN_RECIPIENTS_INTRO."</p>";
         
         // Manual add form - clearly labeled
         $text .= "<h3>".NLLAN_IMPORT_MANUAL."</h3>";
@@ -354,13 +440,13 @@ switch ($activeTab) {
         
         $text .= "</table>";
         $text .= "<div class='buttons-bar center'>";
-        $text .= $frm->admin_button('add_manual', 'Add Subscriber', 'submit');
+        $text .= $frm->admin_button('add_manual', NLLAN_ADD_SUBSCRIBER, 'submit');
         $text .= "</div></form>";
         
         // CSV import section - clearly labeled
         $text .= "<hr /><h3>".NLLAN_IMPORT_CSV."</h3>";
-        $text .= "<p>Upload a CSV file with columns for email address and optionally name. The system will automatically detect which column contains emails and names.</p>";
-        $text .= "<p><strong>Tip:</strong> Click 'Download Template' first to see the expected format, then fill it in Excel or Google Sheets and upload.</p>";
+        $text .= "<p>".NLLAN_CSV_IMPORT_HELP."</p>";
+        $text .= "<p><strong>".NLLAN_CSV_TIP."</strong></p>";
         
         $text .= "<form action='".e_SELF."' method='post' enctype='multipart/form-data'>";
         $text .= "<div class='row'>";
@@ -369,14 +455,14 @@ switch ($activeTab) {
         $text .= "<input type='file' name='csv_file' accept='.csv,text/csv' class='form-control' required />";
         $text .= "</div>";
         $text .= "<div class='col-md-6'>";
-        $text .= "<input type='submit' name='import_csv' value='Upload & Preview' class='btn btn-primary' /> ";
+        $text .= "<input type='submit' name='import_csv' value='" . NLLAN_UPLOAD_PREVIEW . "' class='btn btn-primary' /> ";
         $text .= "</div>";
         $text .= "</div>";
         $text .= "</form>";
         
         // Download template button - OUTSIDE the form so it doesn't require file selection
         $text .= "<div class='mt-2'>";
-        $text .= "<a href='".e_SELF."?download_template=1' class='btn btn-secondary'>Download CSV Template</a>";
+        $text .= "<a href='".e_SELF."?download_template=1' class='btn btn-secondary'>".NLLAN_DOWNLOAD_TEMPLATE."</a>";
         $text .= "</div>";
         
         // List current newsletter-class users - renamed to match new terminology
@@ -422,16 +508,16 @@ switch ($activeTab) {
             }
             
             $text .= "<div class='alert alert-warning'>";
-            $text .= "<p><strong>No newsletter subscribers found.</strong></p>";
-            $text .= "<p>Total users in database: {$totalUsers}</p>";
-            $text .= "<p>To add recipients, use the 'Manual Entry' form above or import a CSV file. All imported users will automatically get the Newsletter class (ID 3).</p>";
+            $text .= "<p><strong>".NLLAN_NO_SUBSCRIBERS_FOUND."</strong></p>";
+            $text .= "<p>".sprintf(NLLAN_TOTAL_USERS, $totalUsers)."</p>";
+            $text .= "<p>".NLLAN_NO_SUBSCRIBERS_HELP."</p>";
             $text .= "</div>";
         } else {
             // Search input for filtering recipients
-            $text .= "<div class='mb-3'><input type='text' id='recipientSearch' class='form-control' placeholder='Search by name or email...' onkeyup='filterRecipientList()' /></div>";
+            $text .= "<div class='mb-3'><input type='text' id='recipientSearch' class='form-control' placeholder='" . NLLAN_SEARCH_RECIPIENTS . "' onkeyup='filterRecipientList()' /></div>";
             
             $text .= "<table class='table adminlist' id='recipientTable'>";
-            $text .= "<tr><th>ID</th><th>Name</th><th>Email</th><th>Joined</th></tr>";
+            $text .= "<tr><th>".NLLAN_ID."</th><th>".NLLAN_NAME."</th><th>".NLLAN_LOG_EMAIL."</th><th>".NLLAN_JOINED."</th></tr>";
             
             foreach ($users as $user) {
                 $text .= "<tr>";
@@ -444,8 +530,12 @@ switch ($activeTab) {
             
             $text .= "</table>";
         }
+        
+
 }
 
+
+        
 // Add responsive CSS for both Bootstrap 3 and 5 - echo directly into text output
 $text .= "
 <style>
@@ -519,11 +609,64 @@ $text .= "
         margin-bottom: 0.5rem;
     }
 }
+
+/* Accordion animation for pending section */
+.accordion-content {
+    overflow: hidden;
+    transition: max-height 0.3s ease-out, opacity 0.3s ease-out;
+}
+
+#pendingToggleIcon {
+    transition: transform 0.2s ease;
+    display: inline-block;
+}
+
+.card-header:hover #pendingToggleIcon {
+    transform: scale(1.1);
+}
 </style>
 ";
 
-$text .= "<script>function filterRecipientList() { var input = document.getElementById('recipientSearch'); var filter = input.value.toLowerCase(); var table = document.getElementById('recipientTable'); var tr = table.getElementsByTagName('tr'); for (var i = 1; i < tr.length; i++) { var tdName = tr[i].getElementsByTagName('td')[1]; var tdEmail = tr[i].getElementsByTagName('td')[2]; if (tdName || tdEmail) { var nameText = tdName ? (tdName.textContent || tdName.innerText) : ''; var emailText = tdEmail ? (tdEmail.textContent || tdEmail.innerText) : ''; if (nameText.toLowerCase().indexOf(filter) > -1 || emailText.toLowerCase().indexOf(filter) > -1) { tr[i].style.display = ''; } else { tr[i].style.display = 'none'; } } } }</script>";
 
+
+// Add toggle script for pending section
+// Add toggle script for pending section with smooth animation like admin_config.php
+$text .= "<script>
+function togglePendingSection() {
+    var content = document.getElementById('pendingSection');
+    var icon = document.getElementById('pendingToggleIcon');
+    if (!content) { return; }
+    
+    if (content.style.display === 'none') {
+        // Show with animation
+        content.style.display = '';
+        content.style.maxHeight = '0';
+        content.style.opacity = '0';
+        
+        setTimeout(function() {
+            content.style.maxHeight = content.scrollHeight + 'px';
+            content.style.opacity = '1';
+        }, 10);
+        
+        if (icon) { icon.innerHTML = '\u2212'; } // minus sign
+        
+        // Remove max-height after animation to allow dynamic content
+        setTimeout(function() {
+            content.style.maxHeight = '';
+        }, 300);
+    } else {
+        // Hide with animation
+        content.style.maxHeight = '0';
+        content.style.opacity = '0';
+        
+        if (icon) { icon.innerHTML = '+'; }
+        
+        setTimeout(function() {
+            content.style.display = 'none';
+        }, 300);
+    }
+}
+</script>";
 $ns->tablerender(NLLAN_TAB_RECIPIENTS, $mes->render() . $text);
 
 require_once(e_ADMIN.'footer.php');

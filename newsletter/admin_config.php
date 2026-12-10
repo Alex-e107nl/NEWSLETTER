@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 /**
  * e107 Newsletter Plugin v2.0 - Admin Configuration
  * 
@@ -435,11 +435,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $successMsg = e107::getParser()->lanVars(NLLAN_SENT_SUCCESS, ['x' => $sentCount]);
             $mes->addSuccess($successMsg);
         } else {
-            $mes->addError("Failed to send any emails. Check your mail configuration.");
+            $mes->addError(NLLAN_SEND_ALL_FAILED);
         }
         
         if ($failedCount > 0) {
-            $mes->addWarning($failedCount . " email(s) could not be delivered. Check the delivery log for details.");
+            $mes->addWarning(sprintf(NLLAN_SEND_PARTIAL, $failedCount));
         }
         
         // Don't redirect immediately - let the message render first
@@ -534,7 +534,7 @@ switch ($activeTab) {
             $text .= "<form action='".e_SELF."' id='newsletterform' method='post'>";
             
             // Search input for filtering newsletters
-            $text .= "<div class='mb-3'><input type='text' id='newsletterSearch' class='form-control' placeholder='Search newsletters...' onkeyup='filterNewsletterList()' /></div>";
+            $text .= "<div class='mb-3'><input type='text' id='newsletterSearch' class='form-control' placeholder='" . NLLAN_SEARCH_NEWSLETTERS . "' onkeyup='filterNewsletterList()' /></div>";
             
             $text .= "<table class='table adminlist' id='newsletterTable'>";
             $text .= "<colgroup><col style='width: 5%; text-align: center;' /><col style='width: 60%;' /><col style='width: 20%; text-align: center;' /><col style='width: 15%; text-align: center;' /></colgroup>";
@@ -577,7 +577,7 @@ switch ($activeTab) {
         
         $text .= "<div class='card mt-4' id='newsletterFormAccordion'>";
         $text .= "<div class='card-header d-flex justify-content-between align-items-center' style='cursor: pointer;' onclick='toggleNewsletterForm()'>";
-        $text .= "<h3 class='mb-0' style='margin: 0;'>".($isEditing ? LAN_UPDATE : LAN_CREATE)." Newsletter</h3>";
+        $text .= "<h3 class='mb-0' style='margin: 0;'>".($isEditing ? NLLAN_HEADING_UPDATE_NEWSLETTER : NLLAN_HEADING_CREATE_NEWSLETTER)."</h3>";
         $text .= "<span id='newsletterToggleIcon' style='font-size: 1.5em; font-weight: bold;'>".($isEditing ? '-' : '+')."</span>";
         $text .= "</div>";
         
@@ -685,7 +685,7 @@ switch ($activeTab) {
                 $text .= "</div>";
             }
         } else {
-            $text .= "<p class='text-muted'>No users found.</p>";
+            $text .= "<p class='text-muted'>".NLLAN_NO_USERS_FOUND."</p>";
         }
         
         $text .= "</div>"; // end memberListContainer

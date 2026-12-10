@@ -84,53 +84,106 @@ if ($result && $row = $sql->db_Fetch()) {
                             }
                         }
                         
-                        // Only proceed to user check/create if captcha passed (or was disabled)
+                        // Only proceed to create pending record if captcha passed (or was disabled)
                         if ($captchaOk) {
-                            // Check if user already exists
-                                $result = $sql->db_Select("user", "*", "user_email='".$tp->toDB($email)."'");
+                            // Check if user already exists and is confirmed
+                            $result = $sql->db_Select("user", "*", "user_email='".$tp->toDB($email)."'");
+                            
+                            if ($result && $row = $sql->db_Fetch()) {
+                                // User exists - check if they have newsletter class
+                                $currentClasses = explode(',', varset($row['user_class'], ''));
                                 
-                                if ($result && $row = $sql->db_Fetch()) {
-                                    // User exists - add newsletter class if not already present
-                                    $currentClasses = explode(',', varset($row['user_class'], ''));
-                                    
-                                    if (!in_array('3', $currentClasses)) {
-                                        $newClasses = array_merge($currentClasses, ['3']);
-                                        $classString = implode(',', $newClasses);
-                                        
-                                        $updateResult = $sql->db_Update("user", 
-                                            "user_class='".$tp->toDB($classString)."' WHERE user_id=".intval($row['user_id'])
-                                        );
-                                        
-                                        if ($updateResult) {
-                                            $success = LAN_NL_SUBSCRIBE_SUCCESS_EXISTING;
-                                        } else {
-                                            $error = LAN_NL_SUBSCRIBE_ERROR;
-                                        }
-                                    } else {
-                                        // Already subscribed
-                                        $info = LAN_NL_SUBSCRIBE_ALREADY;
-                                    }
+                                if (in_array('3', $currentClasses)) {
+                                    // Already subscribed
+                                    $info = LAN_NL_SUBSCRIBE_ALREADY;
                                 } else {
-                                    // Create new user account
-                                    $password = nl_sign::nonce(16); // Random password
+                                    // Add newsletter class to existing user (no confirmation needed for existing users)
+                                    $newClasses = array_merge($currentClasses, ['3']);
+                                    $classString = implode(',', $newClasses);
                                     
-                                    $insertData = [
-                                        'user_loginname' => $tp->toDB($name ?: $email),
-                                        'user_email' => $tp->toDB($email),
-                                        'user_name' => $tp->toDB($name ?: $email),
-                                        'user_password' => password_hash($password, PASSWORD_DEFAULT),
-                                        'user_join' => time(),
-                                        'user_class' => '3', // Newsletter class only
-                                    ];
+                                    $updateResult = $sql->db_Update("user", 
+                                        "user_class='".$tp->toDB($classString)."' WHERE user_id=".intval($row['user_id'])
+                                    );
                                     
-                                    $insertResult = $sql->db_Insert("user", $insertData);
-                                    
-                                    if ($insertResult) {
-                                        $success = LAN_NL_SUBSCRIBE_SUCCESS_NEW;
+                                    if ($updateResult) {
+                                        $success = LAN_NL_SUBSCRIBE_SUCCESS_EXISTING;
                                     } else {
                                         $error = LAN_NL_SUBSCRIBE_ERROR;
                                     }
                                 }
+                            } else {
+                                // New user - create pending confirmation record
+                                $token = nl_sign::nonce(32);
+                                $expiresAt = time() + 86400; // 24 hours
+                                
+                                // Use actual column names from database (pending_ prefix)
+                                $pendingData = [
+                                    'pending_email' => $tp->toDB($email),
+                                    'pending_name' => $tp->toDB($name),
+                                    'pending_token' => $token,
+                                    'pending_expires_at' => $expiresAt,
+                                    'pending_created_at' => time(),
+                                ];
+                                
+                                $insertResult = $sql->db_Insert("newsletter_pending", $pendingData);
+                                
+                                if ($insertResult) {
+                                    // Send confirmation email - use absolute URL from site preferences
+                                    $siteUrl = trim(e107::getPref('site_url'), '/.');
+                                    if (empty($siteUrl)) {
+                                        // Fallback to HTTP_HOST if site_url not set
+                                        $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+                                        $siteUrl = $protocol . '://' . trim($_SERVER['HTTP_HOST'], '/.');
+                                    }
+                                    
+                                    // Ensure we have a clean base URL without trailing slash/dot
+                                    $siteUrl = rtrim($siteUrl, '/.');
+                                    
+                                    // Build plugin path manually to avoid e_PLUGIN issues with ./ prefix
+                                    $pluginPath = 'e107_plugins/newsletter/';
+                                    $confirmUrl = $siteUrl . '/' . $pluginPath . "confirm.php?token=" . urlencode($token) . "&email=" . urlencode($email);
+                                    
+                                    $subject = LAN_NL_CONFIRM_EMAIL_SUBJECT;
+                                    $body = str_replace(
+                                        ['[NAME]', '[CONFIRM_LINK]'],
+                                        [$name, $confirmUrl],
+                                        LAN_NL_CONFIRM_EMAIL_BODY
+                                    );
+                                    
+                                    // Use e107's correct email method
+                                    try {
+                                        $eml = array();
+                                        $eml['body'] = $body;
+                                        $eml['subject'] = $subject;
+                                        
+                                        // Send using e107::getEmail()->sendEmail()
+                                        $result = e107::getEmail()->sendEmail($email, $name, $eml);
+                                        
+                                        if ($result === true) {
+                                            $success = sprintf(LAN_NL_SUBSCRIBE_PENDING_CONFIRMATION, $email);
+                                        } else {
+                                            // Email failed - delete pending record and show error
+                                            $sql->db_Query("DELETE FROM " . MPREFIX . "newsletter_pending WHERE pending_email='" . $tp->toDB($email) . "'");
+                                            $error = LAN_NL_SUBSCRIBE_ERROR;
+                                            
+                                            if (defined('E_DEBUG') && E_DEBUG) {
+                                                error_log("Newsletter subscription email failed to: " . $email);
+                                                error_log("Result: " . var_export($result, true));
+                                            }
+                                        }
+                                    } catch (Exception $e) {
+                                        // Exception during send - delete pending record and show error
+                                        $sql->db_Query("DELETE FROM " . MPREFIX . "newsletter_pending WHERE pending_email='" . $tp->toDB($email) . "'");
+                                        $error = LAN_NL_SUBSCRIBE_ERROR;
+                                        
+                                        if (defined('E_DEBUG') && E_DEBUG) {
+                                            error_log("Newsletter subscription email exception: " . $e->getMessage());
+                                        }
+                                    }
+                                } else {
+                                    $error = LAN_NL_SUBSCRIBE_ERROR;
+                                }
+                            }
                         } // end captchaOk check
                         
                 } // end email validation (else from filter_var check)  
@@ -150,6 +203,8 @@ if (!empty($success)) {
     
     if (!empty($error)) {
         $text .= "<div class='alert alert-danger'>".htmlspecialchars($error)."</div>";
+        
+
     }
     
     // Only show form if no success message (or allow re-subscription)
@@ -166,7 +221,7 @@ if (!empty($success)) {
         // Email field
         $text .= "<div class='mb-3'>";
         $text .= "<label for='sub_email' class='form-label'>".LAN_NL_SUBSCRIBE_EMAIL." <span class='text-danger'>*</span></label>";
-        $text .= "<input type='email' name='subscribe_email' id='sub_email' class='form-control' required placeholder='".LAN_NL_SUBSCRIBE_EMAIL_PLACEHOLDER."' />";
+        $text .= "<input type='pending_email' name='subscribe_email' id='sub_email' class='form-control' required placeholder='".LAN_NL_SUBSCRIBE_EMAIL_PLACEHOLDER."' />";
         $text .= "</div>";
         
         // Name field (optional)
@@ -215,7 +270,7 @@ if (!empty($success)) {
         $text .= "</form>";
     }
     
-    $text .= "<p class='small text-muted mt-2 mb-0'>We respect your privacy. Unsubscribe at any time.</p>";
+    $text .= "<p class='small text-muted mt-2 mb-0'>".LAN_NL_SUBSCRIBE_PRIVACY_NOTE."</p>";
 
 // Render with caption - menu system will use this as the card header title
 $ns->tablerender(LAN_NL_SUBSCRIBE_MENU_CAPTION, $text);

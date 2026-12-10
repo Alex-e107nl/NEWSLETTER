@@ -11,7 +11,6 @@ define('e107_INIT', true);
 
 require_once(__DIR__.'/../../class2.php');
 require_once(__DIR__.'/handlers/nl_log.php');
-require_once(__DIR__.'/../../class2.php');
 
 $sql = e107::getDb();
 
@@ -47,8 +46,6 @@ if (!empty($email)) {
         'email'         => $email,
         'user_id'       => $userId ?: null,
         'newsletter_id' => $newsletterId ?: null,
-        'ip'            => e107::getIPHandler()->getIP(),
-        'user_agent'    => varset($_SERVER['HTTP_USER_AGENT'], ''),
     ]);
 }
 

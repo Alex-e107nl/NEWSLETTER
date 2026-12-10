@@ -52,7 +52,7 @@ define("NLLAN_DELETE_REFUSED_ISSUES_REMAIN", "De nieuwsbrief is niet verwijderd,
 
 // v2.0 - New UI strings for modern newsletter plugin
 define("NLLAN_TAB_NEWSLETTER", "Nieuwsbrieven");
-define("NLLAN_TAB_RECIPIENTS", "Ontvangers");
+define("NLLAN_TAB_RECIPIENTS", "Abonnees");
 define("NLLAN_TAB_LOG", "Verzendlogboek");
 
 define("NLLAN_CREATE_NEW", "Nieuwe nieuwsbrief aanmaken");
@@ -66,7 +66,7 @@ define("NLLAN_TRACKING_HELP", "Schakel in om te zien wanneer lezers de e-mail he
 define("NLLAN_RECIPIENTS_ALL_MEMBERS", "Alle leden");
 define("NLLAN_RECIPIENTS_CLASS", "Specifieke gebruikersklasse(n)");
 define("NLLAN_RECIPIENTS_SELECTED", "Geselecteerde leden");
-define("NLLAN_RECIPIENT_COUNT", "[x] ontvanger(s)");
+define("NLLAN_RECIPIENT_COUNT", "[x] abonnee(s)");
 define("NLLAN_SEARCH_MEMBERS", "Zoek lid op naam of e-mail...");
 define("NLLAN_SELECTED_MEMBERS", "Geselecteerd");
 
@@ -87,9 +87,9 @@ define("NLLAN_INSTALL_SUCCESS", "Plugin succesvol geïnstalleerd!");
 
 // v2.0 - Send functionality
 define("NLLAN_SEND_NEWSLETTER", "Nieuwsbrief versturen");
-define("NLLAN_CONFIRM_SEND", "Weet je zeker dat je deze nieuwsbrief wilt versturen naar [x] ontvangers?");
-define("NLLAN_SENT_SUCCESS", "Nieuwsbrief toegevoegd aan de mailwachtrij - verzonden naar [x] ontvanger(s).");
-define("NLLAN_NO_RECIPIENTS", "Geen ontvangers gevonden - versturen geannuleerd.");
+define("NLLAN_CONFIRM_SEND", "Weet je zeker dat je deze nieuwsbrief wilt versturen naar [x] abonnees?");
+define("NLLAN_SENT_SUCCESS", "Nieuwsbrief toegevoegd aan de mailwachtrij - verzonden naar [x] abonnee(s).");
+define("NLLAN_NO_RECIPIENTS", "Geen abonnees gevonden - versturen geannuleerd.");
 
 // v2.x - Public subscription form (front-end)
 define("LAN_NL_SUBSCRIBE_TITLE", "Schrijf je in voor onze nieuwsbrief");
@@ -122,3 +122,84 @@ define("NLLAN_INCLUDE_LOGO_HELP", "Voeg automatisch het sitesitelogo toe bovenaa
 define("NLLAN_INCLUDE_NEWS_TOGGLE", "Laatste nieuwsberichten toevoegen");
 define("NLLAN_INCLUDE_NEWS_HELP", "Voeg de meest recente nieuwsberichten van je website toe onderaan elke nieuwsbrief-e-mail (indien de Nieuws plugin actief is).");
 define("NLLAN_NEWS_COUNT", "Aantal nieuwsberichten");
+
+define("NLLAN_RECIPIENTS_INTRO", "Voeg abonnees handmatig één voor één toe, of importeer een CSV-bestand met meerdere namen tegelijk. Geïmporteerde gebruikers worden geregistreerd als e107-leden met de Newsletter-klasse ingeschakeld.");
+define("NLLAN_SEARCH_NEWSLETTERS", "Nieuwsbrieven zoeken...");
+define("NLLAN_SEARCH_RECIPIENTS", "Zoeken op naam of e-mail...");
+define("NLLAN_SEARCH_LOG", "Zoeken op e-mail, nieuwsbrief of details...");
+define("NLLAN_MANUAL_ADD_HEADING", "Handmatige invoer");
+define("NLLAN_CSV_IMPORT_HEADING", "CSV-import");
+define("NLLAN_CSV_IMPORT_HELP", "Upload een CSV-bestand met kolommen voor e-mailadres en naam. Het systeem detecteert automatisch welke kolom e-mails en namen bevat.");
+define("NLLAN_CSV_TIP", "Tip: Klik eerst op 'Sjabloon downloaden' om het verwachte formaat te zien, vul het dan in Excel of Google Sheets in en upload.");
+define("NLLAN_DOWNLOAD_TEMPLATE", "CSV-sjabloon downloaden");
+define("NLLAN_UPLOAD_PREVIEW", "Uploaden & Voorvertoning");
+define("NLLAN_ADD_SUBSCRIBER", "Abonnee toevoegen");
+define("NLLAN_NO_SUBSCRIBERS_FOUND", "Geen nieuwsbriefabonnees gevonden.");
+define("NLLAN_NO_SUBSCRIBERS_HELP", "Om abonnees toe te voegen, gebruik het formulier 'Handmatige invoer' hierboven of importeer een CSV-bestand. Alle geïmporteerde gebruikers krijgen automatisch de Newsletter-klasse (ID 3).");
+define("NLLAN_NAME_REQUIRED", "Vul een naam in voor de abonnee");
+define("NLLAN_INVALID_EMAIL", "Ongeldig e-mailadres");
+define("NLLAN_SUBSCRIBER_ADDED", "Abonnee %s (%s) succesvol toegevoegd.");
+define("NLLAN_USER_CREATE_FAILED", "Gebruikersaccount aanmaken mislukt");
+define("NLLAN_SELECT_CSV_FILE", "Selecteer een CSV-bestand");
+define("NLLAN_NO_VALID_ROWS", "Geen geldige regels gevonden in CSV");
+define("NLLAN_IMPORT_SESSION_EXPIRED", "Importsessie verlopen. Upload opnieuw.");
+define("NLLAN_CONFIRM_IMPORT", "Import bevestigen (%d gebruikers)");
+define("NLLAN_IMPORT_COMPLETE", "Import voltooid: %d abonnee(s) toegevoegd.");
+define("NLLAN_SKIPPED_DUPLICATES", "%d duplicaten overgeslagen: %s");
+define("NLLAN_AND_MORE", "...en %d meer");
+define("NLLAN_ERRORS_LABEL", "Fouten:");
+define("NLLAN_NO_IMPORT_DATA", "Geen importgegevens beschikbaar");
+define("NLLAN_CSV_PREVIEW_HEADING", "CSV-import voorvertoning");
+define("NLLAN_FOUND_VALID_ROWS", "%d geldige regels gevonden. Fouten: %d");
+define("NLLAN_MORE_ROWS", "... en %d meer regels");
+define("NLLAN_HEADING_CREATE_NEWSLETTER", "Nieuwsbrief aanmaken");
+define("NLLAN_HEADING_UPDATE_NEWSLETTER", "Nieuwsbrief bijwerken");
+define("NLLAN_LOG_TITLE", "Aflevering & Leesregistratie");
+define("NLLAN_LOG_SENT", "Verzonden");
+define("NLLAN_LOG_FAILED", "Mislukt");
+define("NLLAN_LOG_READ", "Gelezen");
+define("NLLAN_LOG_EVENT_TYPE", "Gebeurtenistype");
+define("NLLAN_LOG_ALL_EVENTS", "Alle gebeurtenissen");
+define("NLLAN_LOG_FROM_DATE", "Vanaf datum");
+define("NLLAN_LOG_TO_DATE", "Tot datum");
+define("NLLAN_LOG_NO_ENTRIES", "Geen logboekingangen gevonden die overeenkomen met uw criteria.");
+define("NLLAN_LOG_EVENT", "Gebeurtenis");
+define("NLLAN_LOG_EMAIL", "E-mail");
+define("NLLAN_LOG_NEWSLETTER", "Nieuwsbrief");
+define("NLLAN_LOG_DETAILS", "Details");
+define("NLLAN_LOG_DATE_TIME", "Datum/tijd");
+define("NLLAN_LOG_EXPORT_CSV", "CSV exporteren");
+define("NLLAN_LOG_CLEAR_LOG", "Log wissen");
+define("NLLAN_LOG_CONFIRM_CLEAR", "Weet u zeker dat u alle logboekingangen wilt wissen?");
+define("NLLAN_LOG_SHOWING_500", "De 500 meest recente boekingen worden weergegeven. Gebruik filters om de resultaten te verfijnen.");
+define("NLLAN_LOG_CLEARED", "Log gewist.");
+define("NLLAN_LOG_USER_ID", "Gebruikers-ID");
+define("NLLAN_SEND_ALL_FAILED", "Verzenden van e-mails mislukt. Controleer uw e-mailconfiguratie.");
+define("NLLAN_SEND_PARTIAL", "%s e-mail(s) konden niet worden afgeleverd. Zie het afleveringslogboek voor details.");
+define("NLLAN_USER_EXISTS_CLASS_ADDED", "Gebruiker bestond al - nieuwsbriefklasse toegevoegd");
+define("NLLAN_USER_HAS_CLASS", "Gebruiker heeft al de nieuwsbriefklasse");
+define("NLLAN_USER_CREATE_ERROR", "Fout bij het aanmaken van gebruiker: %s");
+define("NLLAN_IMPORT_NONE", "Er zijn geen abonnees geïmporteerd.");
+define("NLLAN_WARNINGS_LABEL", "Waarschuwingen:");
+define("NLLAN_LINE", "Regel");
+define("NLLAN_CANCEL", "Annuleren");
+define("NLLAN_ID", "ID");
+define("NLLAN_NAME", "Naam");
+define("NLLAN_JOINED", "Geregistreerd op");
+define("NLLAN_TOTAL_USERS", "Totaal aantal gebruikers in de database: %d");
+define("NLLAN_NO_USERS_FOUND", "Geen gebruikers gevonden.");
+define("NLLAN_TAB_PENDING", "In afwachting van bevestiging");
+define("NLLAN_PENDING_TITLE", "Abonnees in afwachting");
+define("NLLAN_PENDING_INTRO", "Gebruikers die zich hebben ingeschreven via het menu maar nog niet hebben bevestigd. Deze records worden automatisch verwijderd na 24 uur.");
+define("NLLAN_NO_PENDING", "Geen bevestigingen in afwachting op dit moment.");
+define("NLLAN_SUBMITTED", "Ingediend");
+define("NLLAN_EXPIRES_IN", "Verloopt over");
+define("NLLAN_ACTIONS", "Acties");
+define("NLLAN_TIME_LEFT", "%du %dm over");
+define("NLLAN_CONFIRM_DELETE_PENDING", "Deze bevestiging in afwachting verwijderen? De gebruiker moet zich opnieuw inschrijven.");
+define("NLLAN_DELETE", "Verwijderen");
+define("NLLAN_CLEAN_EXPIRED", "Alle verlopen verwijderen");
+define("NLLAN_PENDING_DELETED", "Bevestiging in afwachting verwijderd.");
+define("NLLAN_CLEANED_EXPIRED", "%d verlopen bevestiging(en) in afwachting verwijderd.");
+define("NLLAN_LOG_FILTER", "Filter");
+define("NLLAN_LOG_RESET", "Herstellen");

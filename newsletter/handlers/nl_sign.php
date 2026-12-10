@@ -51,45 +51,6 @@ class nl_sign
     }
 
     /**
-     * Create a signed URL parameter string
-     * 
-     * @param string $data Data to encode
-     * @param int $ttl Time-to-live in seconds (0 = no expiry)
-     * @return array ['d' => data, 'e' => expiry, 's' => signature]
-     */
-    public static function createToken($data, $ttl = 0)
-    {
-        $expiry = ($ttl > 0) ? time() + $ttl : 0;
-        
-        return [
-            'd' => $data,
-            'e' => $expiry,
-            's' => self::sign($data, $expiry)
-        ];
-    }
-
-    /**
-     * Validate and extract data from token array
-     * 
-     * @param array $token Token from createToken()
-     * @return string|false Data if valid, FALSE otherwise
-     */
-    public static function validateToken($token)
-    {
-        if (!is_array($token) || !isset($token['d'], $token['s'])) {
-            return false;
-        }
-        
-        $expiry = isset($token['e']) ? (int) $token['e'] : 0;
-        
-        if (self::verify($token['d'], $token['s'], $expiry)) {
-            return $token['d'];
-        }
-        
-        return false;
-    }
-
-    /**
      * Generate a random nonce for one-time use tokens
      * 
      * @param int $length Length of random string
