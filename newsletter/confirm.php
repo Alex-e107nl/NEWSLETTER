@@ -28,9 +28,9 @@ $email = varset($_GET['email'], '');
 if (empty($token) || empty($email)) {
     $mes->addError(LAN_NL_CONFIRM_INVALID_LINK);
     
-    require_once(HEADERF);
     $messagesHtml = $mes->render();
-    $mes->reset(); // Prevent auto-output above caption
+    $mes->reset(); // Reset so e107 doesn't auto-render above page title
+    require_once(HEADERF);
     $ns->tablerender(LAN_PLUGIN_NEWSLETTER_NAME . ' - Confirm Subscription', $messagesHtml);
     require_once(FOOTERF);
     exit;
@@ -47,9 +47,9 @@ if ($result && $row = $sql->db_Fetch()) {
 if (!$pending) {
     $mes->addError(LAN_NL_CONFIRM_INVALID_LINK);
     
-    require_once(HEADERF);
     $messagesHtml = $mes->render();
-    $mes->reset(); // Prevent auto-output above caption
+    $mes->reset(); // Reset so e107 doesn't auto-render above page title
+    require_once(HEADERF);
     $ns->tablerender(LAN_PLUGIN_NEWSLETTER_NAME . ' - Confirm Subscription', $messagesHtml);
     require_once(FOOTERF);
     exit;
@@ -63,9 +63,9 @@ if ($pending['pending_expires_at'] < time()) {
     $sql->db_Query("DELETE FROM " . MPREFIX . "newsletter_pending WHERE pending_id=" . intval($pending['pending_id']));
     $mes->addError(LAN_NL_CONFIRM_EXPIRED);
     
-    require_once(HEADERF);
     $messagesHtml = $mes->render();
-    $mes->reset(); // Prevent auto-output above caption
+    $mes->reset(); // Reset so e107 doesn't auto-render above page title
+    require_once(HEADERF);
     $ns->tablerender(LAN_PLUGIN_NEWSLETTER_NAME . ' - Confirm Subscription', $messagesHtml);
     require_once(FOOTERF);
     exit;
@@ -84,9 +84,9 @@ if ($existingUser) {
     $sql->db_Query("DELETE FROM " . MPREFIX . "newsletter_pending WHERE pending_id=" . intval($pending['pending_id']));
     $mes->addInfo(LAN_NL_CONFIRM_ALREADY_SUBSCRIBED);
     
-    require_once(HEADERF);
     $messagesHtml = $mes->render();
-    $mes->reset(); // Prevent auto-output above caption
+    $mes->reset(); // Reset so e107 doesn't auto-render above page title
+    require_once(HEADERF);
     $ns->tablerender(LAN_PLUGIN_NEWSLETTER_NAME . ' - Confirm Subscription', $messagesHtml);
     require_once(FOOTERF);
     exit;
@@ -145,9 +145,9 @@ try {
 }
 
 // Show result page
-require_once(HEADERF);
 $messagesHtml = $mes->render();
     $mes->reset(); // Prevent auto-output above caption
+    require_once(HEADERF);
     $ns->tablerender(LAN_PLUGIN_NEWSLETTER_NAME . ' - Confirm Subscription', $messagesHtml);
 require_once(FOOTERF);
 exit;

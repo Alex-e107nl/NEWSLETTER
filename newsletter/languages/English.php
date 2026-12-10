@@ -47,7 +47,7 @@ return [
     'LAN_NL_CONFIRM_SUCCESS' => "Thank you! Your subscription (%s) is now confirmed.",
     'LAN_NL_CONFIRM_ERROR' => "An error occurred while confirming your subscription. Please try again.",
     'LAN_NL_CONFIRM_EMAIL_SUBJECT' => "Please confirm your newsletter subscription",
-    'LAN_NL_CONFIRM_EMAIL_BODY' => "Hi [NAME],\n\nYou requested to subscribe to our newsletter. Please click the link below to confirm:\n\n[CONFIRM_LINK]\n\nThis link will expire in 24 hours. If you didn't request this, ignore this email.",
+    'LAN_NL_CONFIRM_EMAIL_BODY' => "Hi [NAME],\n\nYou requested to subscribe to the newsletter at [SITENAME]. Please click the link below to confirm:\n\n[CONFIRM_LINK]\n\nThis link will expire in 24 hours. If you didn't request this, ignore this email.\n\nBest regards,\nThe [SITENAME] team",
     'LAN_NL_CONFIRM_BUTTON' => "Confirm Subscription",
     'LAN_NL_SUBSCRIBE_SUCCESS_NEW' => "Thank you for subscribing! You will receive our newsletter soon.",
     'LAN_NL_SUBSCRIBE_SUCCESS_EXISTING' => "Thank you! You are now subscribed to our newsletter.",

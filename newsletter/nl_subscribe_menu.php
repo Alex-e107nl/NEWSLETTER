@@ -144,9 +144,12 @@ if ($result && $row = $sql->db_Fetch()) {
                                     $confirmUrl = $siteUrl . '/' . $pluginPath . "confirm.php?token=" . urlencode($token) . "&email=" . urlencode($email);
                                     
                                     $subject = LAN_NL_CONFIRM_EMAIL_SUBJECT;
+                                    // Get site name for email personalization
+                                    $siteName = e107::getPref('sitename');
+                                    
                                     $body = str_replace(
-                                        ['[NAME]', '[CONFIRM_LINK]'],
-                                        [$name, $confirmUrl],
+                                        ['[NAME]', '[CONFIRM_LINK]', '[SITENAME]'],
+                                        [$name, $confirmUrl, $siteName],
                                         LAN_NL_CONFIRM_EMAIL_BODY
                                     );
                                     

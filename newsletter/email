@@ -1,3 +1,0 @@
-348:        $text .= $frm->email('manual_email', '', 255, ['class' => 'form-control', 'required' => true]);
-352:        $text .= $frm->text('manual_name', '', 100, ['class' => 'form-control', 'required' => true]);
-360:        $text .= $frm->admin_button('add_manual', NLLAN_ADD_SUBSCRIBER, 'submit');
