@@ -1,6 +1,6 @@
 # e107 Newsletter Plugin
 
-A complete newsletter solution for [e107 CMS](https://e107.org) v2.x with double opt-in subscription management, CSV import, and full Dutch/English support.
+A complete newsletter solution for [e107 CMS](https://e107.org) **v2.3.13+** with double opt-in subscription management, CSV import, and full Dutch/English support.
 
 ## ✨ Key Features
 
