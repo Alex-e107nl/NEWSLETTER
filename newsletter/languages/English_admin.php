@@ -201,4 +201,9 @@ return [
     'NLLAN_CLEANED_EXPIRED' => "Cleaned %d expired pending confirmation(s).",
     'NLLAN_LOG_FILTER' => "Filter",
     'NLLAN_LOG_RESET' => "Reset",
+    'NLLAN_SAVE_AS_NEWS' => "Save as News",
+    'NLLAN_CONFIRM_SAVE_AS_NEWS' => "Save this newsletter as a members-only news item?",
+    'NLLAN_SAVED_AS_NEWS' => "Newsletter \"[x]\" has been saved as a members-only news item.",
+    'NLLAN_SAVE_AS_NEWS_FAILED' => "The newsletter could not be saved as a news item.",
+    'NLLAN_NEWS_CATEGORY_NAME' => "Newsletters",
 ];

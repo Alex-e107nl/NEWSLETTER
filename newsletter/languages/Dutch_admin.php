@@ -203,3 +203,8 @@ define("NLLAN_PENDING_DELETED", "Bevestiging in afwachting verwijderd.");
 define("NLLAN_CLEANED_EXPIRED", "%d verlopen bevestiging(en) in afwachting verwijderd.");
 define("NLLAN_LOG_FILTER", "Filter");
 define("NLLAN_LOG_RESET", "Herstellen");
+define("NLLAN_SAVE_AS_NEWS", "Opslaan als nieuws");
+define("NLLAN_CONFIRM_SAVE_AS_NEWS", "Deze nieuwsbrief opslaan als nieuwsonderdeel, zichtbaar alleen voor leden?");
+define("NLLAN_SAVED_AS_NEWS", "Nieuwsbrief \"[x]\" is opgeslagen als nieuwsonderdeel (alleen zichtbaar voor leden).");
+define("NLLAN_SAVE_AS_NEWS_FAILED", "De nieuwsbrief kon niet worden opgeslagen als nieuwsonderdeel.");
+define("NLLAN_NEWS_CATEGORY_NAME", "Nieuwsbrieven");

@@ -5,6 +5,7 @@ A complete newsletter solution for [e107 CMS](https://e107.org) **v2.3.13+** wit
 ## ✨ Key Features
 
 - **Newsletter creation & sending** — rich-text editor, custom headers/footers, batched delivery (25 per batch) for reliable sending
+- **Save as News** — one click turns any newsletter into a members-only news item (not public), stored in a dedicated "Newsletters" category that is created automatically; images and HTML are preserved and duplicate protection is built in
 - **Double opt-in subscriptions** — front-end subscribe menu sends a confirmation email with a signed token link; the user account is only created after clicking (auto-deletes pending entries after 24 hours)
 - **Subscriber management** — add subscribers manually, bulk CSV import with preview & validation, view and manage all subscribers in the admin panel
 - **Pending Subscribers accordion** — collapsible overview of unconfirmed sign-ups with countdown timers and one-click cleanup of expired entries
@@ -21,7 +22,7 @@ A complete newsletter solution for [e107 CMS](https://e107.org) **v2.3.13+** wit
 ![MySQL](https://img.shields.io/badge/MySQL%2FMariaDB-supported-4479A1?logo=mysql&logoColor=white)
 ![License](https://img.shields.io/badge/license-GPL%20v3-blue)
 
-Built as a native e107 plugin — no external dependencies. Uses e107 core APIs (`e107::getDb()`, `e107::getEmail()`, `e107::getMail()` templates, language system) and ships its own HMAC signing handler for tokens.
+Built as a native e107 plugin — no external dependencies. Uses e107 core APIs (`e107::getDb()`, `e107::getEmail()->sendEmail()`, the language system, and `news::submit_item()` for the Save-as-News feature) and ships its own HMAC signing handler for tokens.
 
 ## 📋 Prerequisites
 
@@ -45,7 +46,7 @@ Built as a native e107 plugin — no external dependencies. Uses e107 core APIs 
    ├── nl_unsub.php              # One-click unsubscribe handler
    ├── read.php                  # Newsletter reader
    ├── newsletter_sql.php        # Database schema
-   ├── plugin.xml                # Plugin metadata (v2.5)
+   ├── plugin.xml                # Plugin metadata
    ├── handlers/                 # Helper classes (nl_sign, nl_csv, nl_log)
    ├── images/                   # Plugin icons
    └── languages/                # English & Dutch language files
@@ -122,6 +123,31 @@ $userData = [
 $result = e107::getEmail($mailerOptions)->sendEmail($email, $newsletter['newsletter_title'], $eml);
 nl_log::write('sent', ['email' => $email, 'newsletter_id' => $newsletterId]);
 ```
+
+### Save as News (admin_config.php)
+
+```php
+// "Save as News" button in the newsletter list — members-only, NOT public.
+// The stored text is decoded with toHTML() first (it was saved via toDB()),
+// so submit_item()'s own single toDB() pass produces clean, correctly rendered HTML.
+$newsBody = $parser->toHTML($nlRow['newsletter_text']);
+
+$newsItem = [
+    'news_id'        => 0,          // 0 = new item
+    'news_title'     => $nlRow['newsletter_title'],
+    'news_sef'       => '',         // auto-generated; SEF dupe check prevents duplicates
+    'news_body'      => $newsBody,
+    'news_datestamp' => time(),
+    'news_author'    => USERID,
+    'news_category'  => $catId,     // dedicated "Newsletters" category (auto-created)
+    'news_class'     => e_UC_MEMBER,// members-only visibility (253), not public
+    // ...plus required defaults (comments off, no start/end date, etc.)
+];
+
+$result = (new news())->submit_item($newsItem, true);
+```
+
+The dedicated **"Newsletters"** category (`NLLAN_NEWS_CATEGORY_NAME`, translated) is found by SEF or created on first use — same rules as e107's own news category UI. Saving the same newsletter twice is blocked by `submit_item()`'s built-in SEF duplicate check.
 
 ### CSV import format
 

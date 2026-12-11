@@ -465,6 +465,90 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         e107::redirect(e_SELF);
         exit;
     }
+
+    // Save newsletter as news item (members-only, NOT public)
+    if (isset($_POST['save_as_news']) && is_array($_POST['save_as_news'])) {
+        $id = intval(str_replace('newsletter_', '', (string) key($_POST['save_as_news'])));
+
+        if ($id > 0) {
+            $nlRow = $sql->createQueryBuilder()->select('*')->from('newsletter')
+                ->where('newsletter_id', $id)->fetchRow();
+
+            if (!$nlRow) {
+                $mes->addError(NLLAN_SAVE_AS_NEWS_FAILED);
+            } else {
+                require_once(e_HANDLER.'news_class.php');
+                $parser = e107::getParser();
+
+                // Find or create the dedicated "Newsletters" category for saved newsletters
+                $catName = NLLAN_NEWS_CATEGORY_NAME;
+                $catSef  = eHelper::title2sef($catName);
+                $catRow  = $sql->createQueryBuilder()->select('*')->from('news_category')
+                    ->where('category_sef', $parser->toDB($catSef))->fetchRow();
+
+                if ($catRow) {
+                    $catId = (int) $catRow['category_id'];
+                } else {
+                    // Create it: SEF from name, order after existing categories (same rules as newspost.php)
+                    $catCount = $sql->createQueryBuilder()->from('news_category')->count();
+                    $catId = (int) $sql->db_Insert('news_category', array(
+                        'category_name'             => $parser->toDB($catName),
+                        'category_sef'              => $parser->toDB($catSef),
+                        'category_meta_description' => '',
+                        'category_meta_keywords'    => '',
+                        'category_manager'          => 254, // admin class (schema default)
+                        'category_icon'             => '',
+                        'category_order'            => (int) $catCount,
+                    ));
+                }
+
+                if ($catId > 0) {
+                    // Decode the stored (toDB-encoded) text back to clean HTML - same as email sending.
+                    // submit_item() applies its own single toDB pass, so this avoids double-encoding
+                    // (which would mangle img tags and strip their src attributes).
+                    $newsBody = $parser->toHTML($nlRow['newsletter_text']);
+
+                    // Plain-text summary from the newsletter content
+                    $plainText = trim(strip_tags(str_replace(array('<br>', '<br/>', '<br />', '</p>', '</div>'), "\n", $newsBody)));
+                    $summary   = $parser->text_truncate($plainText, 200, '...');
+
+                    $newsItem = array(
+                        'news_id'               => 0, // 0 = new item (submit_item updates when > 0)
+                        'news_title'            => $nlRow['newsletter_title'],
+                        'news_sef'              => '', // auto-generated; SEF dupe check prevents duplicates
+                        'news_body'             => $newsBody,
+                        'news_extended'         => '',
+                        'news_datestamp'        => time(),
+                        'news_author'           => USERID,
+                        'news_category'         => $catId,
+                        'news_allow_comments'   => 0,
+                        'news_start'            => 0,
+                        'news_end'              => 0,
+                        'news_class'            => e_UC_MEMBER, // members-only (253), NOT public
+                        'news_render_type'      => 0,
+                        'news_summary'          => $summary,
+                        'news_thumbnail'        => '',
+                        'news_sticky'           => 0,
+                        'news_meta_keywords'    => '',
+                        'news_meta_description' => '',
+                    );
+
+                    // submit_item() validates title/SEF/category, clears the news cache and logs.
+                    // Its own messages are queued and shown after the redirect below.
+                    $result = (new news())->submit_item($newsItem, true);
+
+                    if (empty($result['error'])) {
+                        $mes->addSuccess($parser->lanVars(NLLAN_SAVED_AS_NEWS, array('x' => htmlspecialchars($nlRow['newsletter_title']))));
+                    }
+                } else {
+                    $mes->addError(NLLAN_SAVE_AS_NEWS_FAILED);
+                }
+            }
+        }
+
+        e107::redirect(e_SELF);
+        exit;
+    }
 }
 
 // Load current preferences
@@ -537,7 +621,7 @@ switch ($activeTab) {
             $text .= "<div class='mb-3'><input type='text' id='newsletterSearch' class='form-control' placeholder='" . NLLAN_SEARCH_NEWSLETTERS . "' onkeyup='filterNewsletterList()' /></div>";
             
             $text .= "<table class='table adminlist' id='newsletterTable'>";
-            $text .= "<colgroup><col style='width: 5%; text-align: center;' /><col style='width: 60%;' /><col style='width: 20%; text-align: center;' /><col style='width: 15%; text-align: center;' /></colgroup>";
+            $text .= "<colgroup><col style='width: 5%; text-align: center;' /><col style='width: 52%;' /><col style='width: 13%; text-align: center;' /><col style='width: 30%; text-align: center;' /></colgroup>";
             $text .= "<tr><td>".LAN_ID."</td><td>".LAN_NAME."</td><td>".NLLAN_07."</td><td class='center options'>".LAN_OPTIONS."</td></tr>";
             
             foreach ($nlArray as $data) {
@@ -549,6 +633,7 @@ switch ($activeTab) {
                 $text .= "<td>".($subscriberCount ? "<a href='".e_SELF."?vs.".$data['newsletter_id']."'>".$subscriberCount."</a>" : $subscriberCount)."</td>";
                 $text .= "<td class='center'>";
                 $text .= "<a class='btn btn-sm btn-primary' href='".e_SELF."?edit.".$data['newsletter_id']."'>".LAN_EDIT."</a> ";
+                $text .= "<input class='btn btn-secondary' type='submit' name='save_as_news[newsletter_".$data['newsletter_id']."]' value='".NLLAN_SAVE_AS_NEWS."' onclick=\"return confirm('".addslashes(NLLAN_CONFIRM_SAVE_AS_NEWS)."');\" /> ";
                 $text .= "<input class='btn btn-sm btn-danger' type='submit' name='delete[newsletter_".$data['newsletter_id']."]' value='".LAN_DELETE."' onclick=\"return confirm('".addslashes(LAN_CONFIRMDEL)."');\" />";
                 $text .= "</td></tr>";
             }
