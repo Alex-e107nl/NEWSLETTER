@@ -633,7 +633,7 @@ switch ($activeTab) {
                 $text .= "<td>".($subscriberCount ? "<a href='".e_SELF."?vs.".$data['newsletter_id']."'>".$subscriberCount."</a>" : $subscriberCount)."</td>";
                 $text .= "<td class='center'>";
                 $text .= "<a class='btn btn-sm btn-primary' href='".e_SELF."?edit.".$data['newsletter_id']."'>".LAN_EDIT."</a> ";
-                $text .= "<input class='btn btn-secondary' type='submit' name='save_as_news[newsletter_".$data['newsletter_id']."]' value='".NLLAN_SAVE_AS_NEWS."' onclick=\"return confirm('".addslashes(NLLAN_CONFIRM_SAVE_AS_NEWS)."');\" /> ";
+                $text .= "<input class='btn btn-sm btn-secondary' type='submit' name='save_as_news[newsletter_".$data['newsletter_id']."]' value='".NLLAN_SAVE_AS_NEWS."' onclick=\"return confirm('".addslashes(NLLAN_CONFIRM_SAVE_AS_NEWS)."');\" /> ";
                 $text .= "<input class='btn btn-sm btn-danger' type='submit' name='delete[newsletter_".$data['newsletter_id']."]' value='".LAN_DELETE."' onclick=\"return confirm('".addslashes(LAN_CONFIRMDEL)."');\" />";
                 $text .= "</td></tr>";
             }
