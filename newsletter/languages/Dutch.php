@@ -50,7 +50,7 @@ define("LAN_NL_CONFIRM_ALREADY_SUBSCRIBED", "U bent al ingeschreven op onze nieu
 define("LAN_NL_CONFIRM_SUCCESS", "Bedankt! Uw inschrijving (%s) is nu bevestigd.");
 define("LAN_NL_CONFIRM_ERROR", "Er is een fout opgetreden bij het bevestigen van uw inschrijving. Probeer het opnieuw.");
 define("LAN_NL_CONFIRM_EMAIL_SUBJECT", "Bevestig uw nieuwsbriefinschrijving a.u.b.");
-define("LAN_NL_CONFIRM_EMAIL_BODY", "Hallo [NAAM],\n\nU heeft gevraagd om u in te schrijven op de nieuwsbrief van [SITENAME]. Klik op de onderstaande link om te bevestigen:\n\n[BEVESTIG_LINK]\n\nDeze link verloopt over 24 uur. Als u dit niet hebt aangevraagd, negeer dan deze e-mail.\n\nMet vriendelijke groet,\nHet [SITENAME] team");
+define("LAN_NL_CONFIRM_EMAIL_BODY", "Hallo [NAME],\n\nU heeft gevraagd om u in te schrijven op de nieuwsbrief van [SITENAME]. Klik op de onderstaande link om te bevestigen:\n\n[CONFIRM_LINK]\n\nDeze link verloopt over 24 uur. Als u dit niet hebt aangevraagd, negeer dan deze e-mail.\n\nMet vriendelijke groet,\nHet [SITENAME] team");
 define("LAN_NL_CONFIRM_BUTTON", "Inschrijving bevestigen");
 define("LAN_NL_SUBSCRIBE_SUCCESS_NEW", "Bedankt voor je inschrijving! Je ontvangt binnenkort onze nieuwsbrief.");
 define("LAN_NL_SUBSCRIBE_SUCCESS_EXISTING", "Bedankt! Je bent nu ingeschreven voor onze nieuwsbrief.");
