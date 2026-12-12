@@ -206,4 +206,8 @@ return [
     'NLLAN_SAVED_AS_NEWS' => "Newsletter \"[x]\" has been saved as a members-only news item.",
     'NLLAN_SAVE_AS_NEWS_FAILED' => "The newsletter could not be saved as a news item.",
     'NLLAN_NEWS_CATEGORY_NAME' => "Newsletters",
+    'NLLAN_LOGO_ALIGNMENT' => "Logo alignment",
+    'NLLAN_ALIGN_LEFT' => "Left",
+    'NLLAN_ALIGN_CENTER' => "Center",
+    'NLLAN_ALIGN_RIGHT' => "Right",
 ];

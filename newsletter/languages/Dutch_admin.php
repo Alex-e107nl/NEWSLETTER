@@ -208,3 +208,7 @@ define("NLLAN_CONFIRM_SAVE_AS_NEWS", "Deze nieuwsbrief opslaan als nieuwsonderde
 define("NLLAN_SAVED_AS_NEWS", "Nieuwsbrief \"[x]\" is opgeslagen als nieuwsonderdeel (alleen zichtbaar voor leden).");
 define("NLLAN_SAVE_AS_NEWS_FAILED", "De nieuwsbrief kon niet worden opgeslagen als nieuwsonderdeel.");
 define("NLLAN_NEWS_CATEGORY_NAME", "Nieuwsbrieven");
+define("NLLAN_LOGO_ALIGNMENT", "Uitlijning logo");
+define("NLLAN_ALIGN_LEFT", "Links");
+define("NLLAN_ALIGN_CENTER", "Midden");
+define("NLLAN_ALIGN_RIGHT", "Rechts");

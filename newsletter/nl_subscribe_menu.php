@@ -59,7 +59,7 @@ if ($result && $row = $sql->db_Fetch()) {
                 
                 // Validate inputs
                 
-                if (empty($email)) {
+                if (empty($email) || empty($name)) {
                     $error = LAN_NL_SUBSCRIBE_REQUIRED;
                 } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
                     $error = LAN_NL_SUBSCRIBE_INVALID_EMAIL;
@@ -224,12 +224,12 @@ if (!empty($success)) {
         // Email field
         $text .= "<div class='mb-3'>";
         $text .= "<label for='sub_email' class='form-label'>".LAN_NL_SUBSCRIBE_EMAIL." <span class='text-danger'>*</span></label>";
-        $text .= "<input type='pending_email' name='subscribe_email' id='sub_email' class='form-control' required placeholder='".LAN_NL_SUBSCRIBE_EMAIL_PLACEHOLDER."' />";
+        $text .= "<input type='email' name='subscribe_email' id='sub_email' class='form-control' required placeholder='".LAN_NL_SUBSCRIBE_EMAIL_PLACEHOLDER."' />";
         $text .= "</div>";
         
         // Name field (optional)
         $text .= "<div class='mb-3'>";
-        $text .= "<label for='sub_name' class='form-label'>".LAN_NL_SUBSCRIBE_NAME."</label>";
+        $text .= "<label for='sub_name' class='form-label'>".LAN_NL_SUBSCRIBE_NAME." <span class='text-danger'>*</span></label>";
         $text .= "<input type='text' name='subscribe_name' id='sub_name' class='form-control' required placeholder='".LAN_NL_SUBSCRIBE_NAME_PLACEHOLDER."' />";
         $text .= "</div>";
         

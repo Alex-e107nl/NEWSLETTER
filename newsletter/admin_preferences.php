@@ -30,6 +30,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_prefs'])) {
     $include_logo = isset($_POST['nl_include_logo']) ? 1 : 0;
     $include_news = isset($_POST['nl_include_news']) ? 1 : 0; // Will be 0 if unchecked
     $news_count = intval(varset($_POST['nl_news_count'], 3));
+    $logo_alignment = varset($_POST['nl_logo_alignment'], 'center');
+    if (!in_array($logo_alignment, array('left', 'center', 'right'), true)) {
+        $logo_alignment = 'center';
+    }
     
     // Save each preference with REPLACE so existing rows are updated, not duplicated.
     // NOTE: insert()->execute(true) does NOT replace - execute() takes no argument;
@@ -39,6 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_prefs'])) {
         'include_logo'    => (string) $include_logo,
         'include_news'    => (string) $include_news,
         'news_count'      => (string) $news_count,
+        'logo_alignment'  => $logo_alignment,
     ];
     
     foreach ($prefsToSave as $prefName => $prefValue) {
@@ -81,6 +86,19 @@ $text .= "<div class='form-check mb-3'>";
 $text .= "<input class='form-check-input' type='checkbox' id='nl_include_logo' name='nl_include_logo' value='1' ".($includeLogo ? 'checked' : '')." />";
 $text .= "<label class='form-check-label' for='nl_include_logo'>".NLLAN_INCLUDE_LOGO_TOGGLE."</label>";
 $text .= "<div class='form-text text-muted small'>".NLLAN_INCLUDE_LOGO_HELP."</div>";
+$text .= "</div>";
+
+// Logo alignment preference (left / center / right)
+$alignPrefRow = $sql->createQueryBuilder()->select('*')->from('newsletter_prefs')->where('pref_name', 'logo_alignment')->fetchRow();
+$logoAlignment = !empty($alignPrefRow['pref_value']) && in_array($alignPrefRow['pref_value'], array('left', 'center', 'right'), true) ? $alignPrefRow['pref_value'] : 'center';
+
+$text .= "<div class='mb-3'>";
+$text .= "<label for='nl_logo_alignment' class='form-label'>".NLLAN_LOGO_ALIGNMENT."</label>";
+$text .= "<select class='form-select' id='nl_logo_alignment' name='nl_logo_alignment' style='max-width: 200px;'>";
+$text .= "<option value='left' ".($logoAlignment === 'left' ? 'selected' : '').">".NLLAN_ALIGN_LEFT."</option>";
+$text .= "<option value='center' ".($logoAlignment === 'center' ? 'selected' : '').">".NLLAN_ALIGN_CENTER."</option>";
+$text .= "<option value='right' ".($logoAlignment === 'right' ? 'selected' : '').">".NLLAN_ALIGN_RIGHT."</option>";
+$text .= "</select>";
 $text .= "</div>";
 
 // Latest news in emails preference

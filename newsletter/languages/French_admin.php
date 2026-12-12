@@ -208,3 +208,7 @@ define("NLLAN_CONFIRM_SAVE_AS_NEWS", "Enregistrer cette newsletter comme actuali
 define("NLLAN_SAVED_AS_NEWS", "La newsletter « [x] » a été enregistrée comme actualité (visible uniquement par les membres).");
 define("NLLAN_SAVE_AS_NEWS_FAILED", "La newsletter n'a pas pu être enregistrée comme actualité.");
 define("NLLAN_NEWS_CATEGORY_NAME", "Newsletters");
+define("NLLAN_LOGO_ALIGNMENT", "Alignement du logo");
+define("NLLAN_ALIGN_LEFT", "Gauche");
+define("NLLAN_ALIGN_CENTER", "Centre");
+define("NLLAN_ALIGN_RIGHT", "Droite");

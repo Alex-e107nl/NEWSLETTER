@@ -262,6 +262,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $includeLogo = !empty($prefs['include_logo']);
         $includeNews = !empty($prefs['include_news']);
         $newsCount = !empty($prefs['news_count']) ? intval($prefs['news_count']) : 3;
+        $logoAlignment = !empty($prefs['logo_alignment']) && in_array($prefs['logo_alignment'], array('left', 'center', 'right'), true) ? $prefs['logo_alignment'] : 'center';
 
         // Build logo HTML once (if enabled and logo exists)
         $logoHtml = '';
@@ -281,7 +282,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $logoUrl = $siteUrl . '/' . ltrim($logoUrl, '/');
                 }
 
-                $logoHtml = "<div style='text-align: center; margin-bottom: 20px;'>";
+                $logoHtml = "<div style='text-align: " . $logoAlignment . "; margin-bottom: 20px;'>";
                 $logoHtml .= "<img src='" . htmlspecialchars($logoUrl) . "' alt='" . htmlspecialchars(varset(e107::getPref('site_name'), '')) . "' style='max-width: 200px; height: auto;' />";
                 $logoHtml .= "</div>";
             }
