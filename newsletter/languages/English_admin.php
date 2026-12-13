@@ -199,6 +199,7 @@ return [
     'NLLAN_CLEAN_EXPIRED' => "Clean All Expired",
     'NLLAN_PENDING_DELETED' => "Pending confirmation deleted.",
     'NLLAN_CLEANED_EXPIRED' => "Cleaned %d expired pending confirmation(s).",
+    'NLLAN_NOTHING_EXPIRED' => "No expired pending confirmations to clean.",
     'NLLAN_LOG_FILTER' => "Filter",
     'NLLAN_LOG_RESET' => "Reset",
     'NLLAN_SAVE_AS_NEWS' => "Save as News",

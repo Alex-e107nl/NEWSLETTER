@@ -201,6 +201,7 @@ define("NLLAN_DELETE", "Supprimer");
 define("NLLAN_CLEAN_EXPIRED", "Supprimer tous les expirés");
 define("NLLAN_PENDING_DELETED", "Confirmation en attente supprimée.");
 define("NLLAN_CLEANED_EXPIRED", "%d confirmation(s) en attente expirée(s) supprimée(s).");
+define("NLLAN_NOTHING_EXPIRED", "Aucune confirmation en attente expirée à nettoyer.");
 define("NLLAN_LOG_FILTER", "Filtrer");
 define("NLLAN_LOG_RESET", "Réinitialiser");
 define("NLLAN_SAVE_AS_NEWS", "Enregistrer comme actualité");

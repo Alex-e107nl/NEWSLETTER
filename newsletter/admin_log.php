@@ -30,6 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['clear_log'])) {
         nl_log::clear();
         $mes->addSuccess(NLLAN_LOG_CLEARED);
+        $mes->moveToSession(); // persist messages across the redirect
         e107::redirect(e_SELF);
         exit;
     }

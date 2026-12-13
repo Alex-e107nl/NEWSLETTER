@@ -201,6 +201,7 @@ define("NLLAN_DELETE", "Verwijderen");
 define("NLLAN_CLEAN_EXPIRED", "Alle verlopen verwijderen");
 define("NLLAN_PENDING_DELETED", "Bevestiging in afwachting verwijderd.");
 define("NLLAN_CLEANED_EXPIRED", "%d verlopen bevestiging(en) in afwachting verwijderd.");
+define("NLLAN_NOTHING_EXPIRED", "Geen verlopen bevestigingen in afwachting om op te schonen.");
 define("NLLAN_LOG_FILTER", "Filter");
 define("NLLAN_LOG_RESET", "Herstellen");
 define("NLLAN_SAVE_AS_NEWS", "Opslaan als nieuws");

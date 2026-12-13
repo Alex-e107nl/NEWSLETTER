@@ -52,6 +52,7 @@ return [
     'LAN_NL_SUBSCRIBE_SUCCESS_NEW' => "Thank you for subscribing! You will receive our newsletter soon.",
     'LAN_NL_SUBSCRIBE_SUCCESS_EXISTING' => "Thank you! You are now subscribed to our newsletter.",
     'LAN_NL_SUBSCRIBE_ALREADY' => "You are already subscribed to our newsletter.",
+    'LAN_NL_SUBSCRIBE_PENDING_EXISTS' => "A confirmation email has already been sent to this address. Please check your inbox - the link expires after 24 hours.",
     'LAN_NL_SUBSCRIBE_ERROR' => "An error occurred while processing your subscription. Please try again later.",
     'LAN_NL_SUBSCRIBE_TOKEN_ERROR' => "Invalid request. Refresh the page and try again.",
     'LAN_NL_SUBSCRIBE_CAPTCHA_FAILED' => "Captcha verification failed. Please try again.",

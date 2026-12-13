@@ -113,6 +113,11 @@ if ($result && $row = $sql->db_Fetch()) {
                                 }
                             } else {
                                 // New user - create pending confirmation record
+
+                                // Remove any stale (expired) pending record for this address first,
+                                // so re-subscribing after an expired link always works
+                                $sql->db_Query("DELETE FROM ".MPREFIX."newsletter_pending WHERE pending_email='".$tp->toDB($email)."' AND pending_expires_at < ".time());
+
                                 $token = nl_sign::nonce(32);
                                 $expiresAt = time() + 86400; // 24 hours
                                 
@@ -184,7 +189,13 @@ if ($result && $row = $sql->db_Fetch()) {
                                         }
                                     }
                                 } else {
-                                    $error = LAN_NL_SUBSCRIBE_ERROR;
+                                    // Insert failed - most likely a confirmation is already pending for this address
+                                    $dupCheck = $sql->db_Select("newsletter_pending", "pending_id", "pending_email='".$tp->toDB($email)."'");
+                                    if ($dupCheck && $sql->db_Fetch()) {
+                                        $info = LAN_NL_SUBSCRIBE_PENDING_EXISTS;
+                                    } else {
+                                        $error = LAN_NL_SUBSCRIBE_ERROR;
+                                    }
                                 }
                             }
                         } // end captchaOk check
@@ -195,14 +206,14 @@ if ($result && $row = $sql->db_Fetch()) {
     } // end POST request check
 } // end if POST request
 
-// Show success/error messages
+// Show success/info/error messages - each independent ($info is set e.g. when already subscribed)
 if (!empty($success)) {
-        $text .= "<div class='alert alert-success'>".htmlspecialchars($success)."</div>";
-        
-        if (!empty($info)) {
-            $text .= "<div class='alert alert-info'>".htmlspecialchars($info)."</div>";
-        }
-    }
+    $text .= "<div class='alert alert-success'>".htmlspecialchars($success)."</div>";
+}
+
+if (!empty($info)) {
+    $text .= "<div class='alert alert-info'>".htmlspecialchars($info)."</div>";
+}
     
     if (!empty($error)) {
         $text .= "<div class='alert alert-danger'>".htmlspecialchars($error)."</div>";
@@ -211,7 +222,8 @@ if (!empty($success)) {
     }
     
     // Only show form if no success message (or allow re-subscription)
-    if (empty($success)) {
+    // Only show form if there is nothing to report (already subscribed / pending = no action needed)
+    if (empty($success) && empty($info)) {
         $text .= "<form action='".e_SELF."' method='post' id='nlSubscribeForm'>";
         $text .= "<input type='hidden' name='e-token' value='".defset('e_TOKEN')."' />";
         

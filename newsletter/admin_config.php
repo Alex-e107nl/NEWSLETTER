@@ -118,6 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $mes->addSuccess(LAN_UPDATED);
             
             // Redirect back to the edit page for this newsletter
+            $mes->moveToSession(); // persist messages across the redirect
             e107::redirect(e_SELF.'?edit.'.$newsletterId);
             exit;
         } else {
@@ -135,6 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $mes->addSuccess(LAN_CREATED);
             
             // Redirect to edit page for the newly created newsletter
+            $mes->moveToSession(); // persist messages across the redirect
             e107::redirect(e_SELF.'?edit.'.$newId);
             exit;
         }
@@ -152,6 +154,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             
         if (!$newsletter) {
             $mes->addError(NLLAN_56); // Newsletter ID not available
+            $mes->moveToSession(); // persist messages across the redirect
             e107::redirect(e_SELF);
             exit;
         }
@@ -209,6 +212,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         
         if (empty($recipients)) {
             $mes->addError(NLLAN_NO_RECIPIENTS);
+            $mes->moveToSession(); // persist messages across the redirect
             e107::redirect(e_SELF);
             exit;
         }
@@ -269,17 +273,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($includeLogo) {
             $siteLogo = varset(e107::getPref('sitelogo'), '');
             if (!empty($siteLogo)) {
-                // Replace e107 media placeholders with actual paths
-                $siteLogo = str_replace('{e_MEDIA_IMAGE}', e_MEDIA.'images/', $siteLogo);
+                // Build a subdirectory-safe absolute URL using e107 core logic (same as e_event.php):
+                // - values containing {e_MEDIA...} placeholders are resolved via thumbUrl()
+                // - other values go through replaceConstants(..., 'full'), which prefixes the
+                //   install path, so installations in a subdirectory work too
+                if (strpos($siteLogo, '{e_MEDIA') !== false) {
+                    $logoUrl = e107::getParser()->thumbUrl($siteLogo, 'w=200', false, true);
+                } else {
+                    $logoUrl = e107::getParser()->replaceConstants($siteLogo, 'full');
+                }
 
-                // Convert relative path to absolute URL (same logic as images)
-                $logoUrl = $siteLogo;
-                if (strpos($logoUrl, '../') === 0 || strpos($logoUrl, '/') === 0) {
-                    $cleanPath = preg_replace('/^(\.\.\/)+/', '', $logoUrl);
-                    $logoUrl = $siteUrl . '/' . ltrim($cleanPath, '/');
-                } elseif (!preg_match('#^https?://#i', $logoUrl)) {
-                    // If it doesn't start with http and isn't relative, assume it's a path
-                    $logoUrl = $siteUrl . '/' . ltrim($logoUrl, '/');
+                // Fallback for plain relative paths: SITEURL includes the install path
+                // (e.g. https://example.com/sub), unlike a bare HTTP_HOST fallback which
+                // would point at the domain root where the image does not exist
+                if (!preg_match('#^(https?:)?//#i', $logoUrl)) {
+                    $logoUrl = preg_replace('#^(\.\./)+#', '', $logoUrl);
+                    $logoUrl = rtrim(SITEURL, '/') . '/' . ltrim($logoUrl, '/');
                 }
 
                 $logoHtml = "<div style='text-align: " . $logoAlignment . "; margin-bottom: 20px;'>";
@@ -463,6 +472,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         
+        $mes->moveToSession(); // persist messages across the redirect
         e107::redirect(e_SELF);
         exit;
     }
@@ -547,6 +557,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 
+        $mes->moveToSession(); // persist messages across the redirect
         e107::redirect(e_SELF);
         exit;
     }

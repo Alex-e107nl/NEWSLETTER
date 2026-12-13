@@ -55,6 +55,7 @@ define("LAN_NL_CONFIRM_BUTTON", "Inschrijving bevestigen");
 define("LAN_NL_SUBSCRIBE_SUCCESS_NEW", "Bedankt voor je inschrijving! Je ontvangt binnenkort onze nieuwsbrief.");
 define("LAN_NL_SUBSCRIBE_SUCCESS_EXISTING", "Bedankt! Je bent nu ingeschreven voor onze nieuwsbrief.");
 define("LAN_NL_SUBSCRIBE_ALREADY", "Je bent al ingeschreven voor onze nieuwsbrief.");
+define("LAN_NL_SUBSCRIBE_PENDING_EXISTS", "Er is al een bevestigingsmail naar dit adres verstuurd. Controleer je inbox - de link verloopt na 24 uur.");
 define("LAN_NL_SUBSCRIBE_ERROR", "Er is een fout opgetreden bij het verwerken van je inschrijving. Probeer het later opnieuw.");
 define("LAN_NL_SUBSCRIBE_TOKEN_ERROR", "Ongeldige aanvraag. Vernieuw de pagina en probeer het opnieuw.");
 define("LAN_NL_SUBSCRIBE_CAPTCHA_FAILED", "Captcha verificatie mislukt. Probeer het opnieuw.");

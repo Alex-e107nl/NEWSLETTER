@@ -156,6 +156,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $mes->addError(NLLAN_NO_VALID_ROWS);
                 } else {
                     $_SESSION['nl_import_preview'] = $result;
+                    $mes->moveToSession(); // persist messages across the redirect
                     e107::redirect(e_SELF.'?tab=import_preview');
                     exit;
                 }
@@ -250,14 +251,33 @@ if (isset($_POST['delete_pending_id'])) {
     $pendingId = intval($_POST['delete_pending_id']);
     $sql->db_Query("DELETE FROM ".MPREFIX."newsletter_pending WHERE pending_id=" . $pendingId);
     $mes->addSuccess(NLLAN_PENDING_DELETED);
+    $mes->moveToSession(); // persist messages across the redirect
     e107::redirect(e_SELF);
     exit;
 }
 
 if (isset($_POST['clean_expired_pending'])) {
-    $count = $serverTime = time() + (int)e107::getPref('time_offset');
-            $sql->db_Query("DELETE FROM ".MPREFIX."newsletter_pending WHERE expires_at < " . $serverTime);
-    $mes->addSuccess(sprintf(NLLAN_CLEANED_EXPIRED, $count));
+    // Plain server time - matches the timestamps written by nl_subscribe_menu.php and confirm.php
+    $serverTime = time();
+
+    // Count expired rows first so the message reports an accurate number
+    $count = 0;
+    $expiredResult = $sql->db_Select("newsletter_pending", "pending_id", "pending_expires_at < " . $serverTime);
+    if ($expiredResult) {
+        while ($row = $sql->db_Fetch()) {
+            $count++;
+        }
+    }
+
+    $sql->db_Query("DELETE FROM ".MPREFIX."newsletter_pending WHERE pending_expires_at < " . $serverTime);
+
+    if ($count > 0) {
+        $mes->addSuccess(sprintf(NLLAN_CLEANED_EXPIRED, $count));
+    } else {
+        $mes->addInfo(NLLAN_NOTHING_EXPIRED);
+    }
+
+    $mes->moveToSession(); // persist messages across the redirect
     e107::redirect(e_SELF);
     exit;
 }
@@ -302,6 +322,7 @@ switch ($activeTab) {
         
         if (!$preview) {
             $mes->addWarning(NLLAN_NO_IMPORT_DATA);
+            $mes->moveToSession(); // persist messages across the redirect
             e107::redirect(e_SELF);
             exit;
         }
@@ -348,13 +369,21 @@ switch ($activeTab) {
         // Main recipients page - enhanced for non-experts
         
                 // Pending confirmations section (integrated, collapsible)
-        $pendingResult = $sql->db_Select("newsletter_pending", "*", "", false, "pending_expires_at ASC");
-        $pendingCount = 0;
+        // Clean expired entries on page load - plain server time, matching the timestamps
+        // written by nl_subscribe_menu.php and validated in confirm.php
+        $serverTime = time();
+        $sql->db_Query("DELETE FROM ".MPREFIX."newsletter_pending WHERE pending_expires_at < " . $serverTime);
+
+        // Single fetch used for both the counter and the list (was: two identical queries)
+        $pendingList = [];
+        // NOTE: db_Select() 5th param is $debug (NOT orderBy) - ORDER BY must go in $arg with $noWhere=true
+$pendingResult = $sql->db_Select("newsletter_pending", "*", "ORDER BY pending_expires_at ASC", true);
         if ($pendingResult) {
             while ($row = $sql->db_Fetch()) {
-                $pendingCount++;
+                $pendingList[] = $row;
             }
         }
+        $pendingCount = count($pendingList);
         
         if ($pendingCount > 0) {
         $text .= "<div class='card mt-4' id='pendingFormAccordion'>";
@@ -365,23 +394,8 @@ switch ($activeTab) {
             $text .= "<div id='pendingSection' class='accordion-content' style='display:none;'>";
             $text .= "<div class='card-body'>";
             
-            // Clean expired on page load
-            $serverTime = time() + (int)e107::getPref('time_offset');
-            $sql->db_Query("DELETE FROM ".MPREFIX."newsletter_pending WHERE expires_at < " . $serverTime);
-            
-            // Re-fetch after cleanup
-            $pendingResult = $sql->db_Select("newsletter_pending", "*", "", false, "pending_expires_at ASC");
-            $pendingList = [];
-            if ($pendingResult) {
-                while ($row = $sql->db_Fetch()) {
-                    $pendingList[] = $row;
-                }
-            }
-            
-            if (empty($pendingList)) {
-                $text .= "<p class='text-muted'>" . NLLAN_NO_PENDING . "</p>";
-            } else {
-                $text .= "<table class='table adminlist'>";
+            // List already fetched and cleaned above - render directly
+            $text .= "<table class='table adminlist'>";
                 $text .= "<tr><th>" . NLLAN_EMAIL_FIELD . "</th><th>" . NLLAN_NAME_FIELD . "</th><th>" . NLLAN_SUBMITTED . "</th><th>" . NLLAN_EXPIRES_IN . "</th><th>" . NLLAN_ACTIONS . "</th></tr>";
                 
                 foreach ($pendingList as $item) {
@@ -413,8 +427,7 @@ switch ($activeTab) {
                 $text .= "<button type='submit' class='btn btn-secondary'>" . NLLAN_CLEAN_EXPIRED . "</button>";
                 $text .= "</form>";
                 $text .= "</div>";
-            }
-            
+
             $text .= "</div></div></div>";
         }
         // Introduction text (plain, no alert box)
@@ -500,9 +513,9 @@ switch ($activeTab) {
         }
         
         if (empty($users)) {
-            $debugResult = $sql->db_Query("SELECT COUNT(*) as total FROM ".MPREFIX."user");
+            $countResult = $sql->db_Query("SELECT COUNT(*) as total FROM ".MPREFIX."user");
             $totalUsers = 0;
-            if ($debugResult) {
+            if ($countResult) {
                 $row = $sql->db_Fetch();
                 $totalUsers = intval($row['total']);
             }

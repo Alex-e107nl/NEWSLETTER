@@ -35,4 +35,4 @@ CREATE TABLE IF NOT EXISTS newsletter_pending (
   UNIQUE KEY pending_email (pending_email),
   KEY pending_token (pending_token),
   KEY pending_expires_at (pending_expires_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
