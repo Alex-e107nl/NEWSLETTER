@@ -34,7 +34,7 @@ define("LAN_NL_SUBSCRIBE_TITLE", "Schrijf je in voor onze nieuwsbrief");
 define("LAN_NL_SUBSCRIBE_NAME", "Naam");
 define("LAN_NL_SUBSCRIBE_EMAIL", "E-mailadres");
 define("LAN_NL_SUBSCRIBE_EMAIL_PLACEHOLDER", "jouw@email.nl");
-define("LAN_NL_SUBSCRIBE_NAME_PLACEHOLDER", "Uw naam");
+define("LAN_NL_SUBSCRIBE_NAME_PLACEHOLDER", "Je naam");
 define("LAN_NL_SUBSCRIBE_BUTTON", "Inschrijven");
 define("LAN_NL_SUBSCRIBE_REQUIRED", "Vul a.u.b. alle verplichte velden in.");
 define("LAN_NL_SUBSCRIBE_INVALID_EMAIL", "Vul a.u.b. een geldig e-mailadres in.");
