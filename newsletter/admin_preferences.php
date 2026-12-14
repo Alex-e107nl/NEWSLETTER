@@ -47,18 +47,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_prefs'])) {
     ];
     
     foreach ($prefsToSave as $prefName => $prefValue) {
-        e107::getDb()->createQueryBuilder()
-            ->replace('newsletter_prefs')->values([
-                'pref_name'  => $prefName,
-                'pref_value' => $prefValue
-            ])->execute();
+        e107::getDb()->db_Replace("newsletter_prefs", array('pref_name' => $prefName, 'pref_value' => $prefValue));
     }
         
     $mes->addSuccess(LAN_UPDATED);
 }
 
 // Load current preferences
-$captchaPrefRow = $sql->createQueryBuilder()->select('*')->from('newsletter_prefs')->where('pref_name', 'captcha_enabled')->fetchRow();
+$captchaPrefRow = false;
+if ($res = $sql->db_Select("newsletter_prefs", "*", "pref_name='captcha_enabled'")) {
+    $captchaPrefRow = $sql->db_Fetch();
+}
 $captchaEnabled = !empty($captchaPrefRow['pref_value']);
 
 $text = '';
@@ -79,7 +78,10 @@ $text .= "<div class='form-text text-muted small'>".NLLAN_CAPTCHA_HELP."</div>";
 $text .= "</div>";
 
 // Site logo in emails preference
-$logoPrefRow = $sql->createQueryBuilder()->select('*')->from('newsletter_prefs')->where('pref_name', 'include_logo')->fetchRow();
+$logoPrefRow = false;
+if ($res = $sql->db_Select("newsletter_prefs", "*", "pref_name='include_logo'")) {
+    $logoPrefRow = $sql->db_Fetch();
+}
 $includeLogo = !empty($logoPrefRow['pref_value']);
 
 $text .= "<div class='form-check mb-3'>";
@@ -89,7 +91,10 @@ $text .= "<div class='form-text text-muted small'>".NLLAN_INCLUDE_LOGO_HELP."</d
 $text .= "</div>";
 
 // Logo alignment preference (left / center / right)
-$alignPrefRow = $sql->createQueryBuilder()->select('*')->from('newsletter_prefs')->where('pref_name', 'logo_alignment')->fetchRow();
+$alignPrefRow = false;
+if ($res = $sql->db_Select("newsletter_prefs", "*", "pref_name='logo_alignment'")) {
+    $alignPrefRow = $sql->db_Fetch();
+}
 $logoAlignment = !empty($alignPrefRow['pref_value']) && in_array($alignPrefRow['pref_value'], array('left', 'center', 'right'), true) ? $alignPrefRow['pref_value'] : 'center';
 
 $text .= "<div class='mb-3'>";
@@ -102,7 +107,10 @@ $text .= "</select>";
 $text .= "</div>";
 
 // Latest news in emails preference
-$newsPrefRow = $sql->createQueryBuilder()->select('*')->from('newsletter_prefs')->where('pref_name', 'include_news')->fetchRow();
+$newsPrefRow = false;
+if ($res = $sql->db_Select("newsletter_prefs", "*", "pref_name='include_news'")) {
+    $newsPrefRow = $sql->db_Fetch();
+}
 $includeNews = !empty($newsPrefRow['pref_value']);
 
 $text .= "<div class='form-check mb-3'>";
@@ -112,7 +120,10 @@ $text .= "<div class='form-text text-muted small'>".NLLAN_INCLUDE_NEWS_HELP."</d
 $text .= "</div>";
 
 // Number of news items to show (only if include_news is enabled)
-$newsCountPrefRow = $sql->createQueryBuilder()->select('*')->from('newsletter_prefs')->where('pref_name', 'news_count')->fetchRow();
+$newsCountPrefRow = false;
+if ($res = $sql->db_Select("newsletter_prefs", "*", "pref_name='news_count'")) {
+    $newsCountPrefRow = $sql->db_Fetch();
+}
 $newsCount = !empty($newsCountPrefRow['pref_value']) ? intval($newsCountPrefRow['pref_value']) : 3;
 
 $text .= "<div class='mb-3' id='news-count-field' style='".($includeNews ? '' : 'display:none;')."'>";

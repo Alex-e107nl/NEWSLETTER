@@ -36,20 +36,16 @@ if (varset($_GET['action'], '') === 'undo') {
     $exp = intval(varset($_GET['exp'], 0));
 
     if ($exp > time() && nl_sign::verify($email.'|undo', $token, $exp)) {
-        $user = $sql->createQueryBuilder()
-            ->select('user_id', 'user_class')->from('user')
-            ->where('user_email', $tp->toDB($email))
-            ->fetchRow();
+        $user = false;
+        if ($res = $sql->db_Select("user", "user_id, user_class", "user_email='".$tp->toDB($email)."'")) {
+            $user = $sql->db_Fetch();
+        }
 
         if ($user) {
             $currentClasses = explode(',', varset($user['user_class'], ''));
             if (!in_array('3', $currentClasses)) {
                 $newClassString = implode(',', array_merge($currentClasses, ['3']));
-                $sql->createQueryBuilder()
-                    ->update('user')
-                    ->set('user_class', $tp->toDB($newClassString))
-                    ->where('user_id', (int)$user['user_id'])
-                    ->execute();
+                $sql->db_Update("user", array('user_class' => $newClassString, 'WHERE' => "user_id=".(int)$user['user_id']));
             }
             $mes->addSuccess("Your newsletter subscription has been restored!");
         } else {
@@ -82,10 +78,10 @@ if (!$validToken) {
 }
 
 // Find user and unsubscribe (remove class 3 but keep account)
-$user = $sql->createQueryBuilder()
-    ->select('*')->from('user')
-    ->where('user_email', $tp->toDB($email))
-    ->fetchRow();
+$user = false;
+if ($res = $sql->db_Select("user", "*", "user_email='".$tp->toDB($email)."'")) {
+    $user = $sql->db_Fetch();
+}
     
 if (!$user) {
     $mes->addError('Account not found');
@@ -102,11 +98,7 @@ if (!$user) {
         $newClassString = implode(',', $newClasses);
         
         // Update user record
-        $sql->createQueryBuilder()
-            ->update('user')
-            ->set('user_class', $tp->toDB($newClassString))
-            ->where('user_id', (int)$user['user_id'])
-            ->execute();
+        $sql->db_Update("user", array('user_class' => $newClassString, 'WHERE' => "user_id=".(int)$user['user_id']));
         
         // Build a stateless, expiring undo link (signed token with 24h expiry)
         $undoExpiry = time() + 86400;
@@ -119,8 +111,10 @@ if (!$user) {
         
         // Also remove from specific newsletter lists if applicable
         if ($newsletterId > 0) {
-            $nlRow = $sql->createQueryBuilder()->select('*')->from('newsletter')
-                ->where('newsletter_id', $newsletterId)->fetchRow();
+            $nlRow = false;
+            if ($res = $sql->db_Select("newsletter", "*", "newsletter_id=".(int)$newsletterId)) {
+                $nlRow = $sql->db_Fetch();
+            }
                 
             if ($nlRow) {
                 require_once(__DIR__.'/handlers/newsletter_subscribers_class.php');
@@ -129,11 +123,10 @@ if (!$user) {
                 if ($subs->has($user['user_id'])) {
                     $subs->remove($user['user_id']);
                     
-                    $sql->createQueryBuilder()
-                        ->update('newsletter')
-                        ->set('newsletter_subscribers', $subs->toStoredString())
-                        ->where('newsletter_id', $newsletterId)
-                        ->execute();
+                    $sql->db_Update("newsletter", array(
+                        'data' => array('newsletter_subscribers' => $subs->toStoredString()),
+                        'WHERE' => "newsletter_id=".(int)$newsletterId,
+                    ));
                 }
             }
         }

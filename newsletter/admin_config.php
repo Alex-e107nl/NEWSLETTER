@@ -105,16 +105,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // Update existing
             $newsletterId = (int) $_POST['editid'];
             
-            $sql->createQueryBuilder()
-                ->update('newsletter')
-                ->set('newsletter_title', $letter['newsletter_title'])
-                ->set('newsletter_text', $letter['newsletter_text'])
-                ->set('newsletter_template', $letter['newsletter_template']) // Save template selection
-                ->set('newsletter_tracking', $letter['newsletter_tracking'])
-                ->set('newsletter_captcha', $letter['newsletter_captcha'])
-                ->set('newsletter_subscribers', $letter['newsletter_subscribers']) // Save recipient selection
-                ->where('newsletter_id', $newsletterId)
-                ->execute();
+            $sql->db_Update("newsletter", array(
+                'data' => array(
+                    'newsletter_title'       => $letter['newsletter_title'],
+                    'newsletter_text'        => $letter['newsletter_text'],
+                    'newsletter_template'    => $letter['newsletter_template'], // Save template selection
+                    'newsletter_tracking'    => $letter['newsletter_tracking'],
+                    'newsletter_captcha'     => $letter['newsletter_captcha'],
+                    'newsletter_subscribers' => $letter['newsletter_subscribers'], // Save recipient selection
+                ),
+                'WHERE' => "newsletter_id=".(int)$newsletterId,
+            ));
             $mes->addSuccess(LAN_UPDATED);
             
             // Redirect back to the edit page for this newsletter
@@ -123,7 +124,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         } else {
             // Create new
-            $sql->createQueryBuilder()->insert('newsletter')->valuesTyped($letter)->execute();
+            $sql->db_Insert("newsletter", $letter);
             
             // Get the last inserted ID using a separate query (e107 db doesn't have insertId())
             $result = $sql->db_Query("SELECT LAST_INSERT_ID() as id");
@@ -147,10 +148,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $newsletterId = intval($_POST['editid']);
         
         // Get the newsletter data
-        $newsletter = $sql->createQueryBuilder()
-            ->select('*')->from('newsletter')
-            ->where('newsletter_id', $newsletterId)
-            ->fetchRow();
+        $newsletter = false;
+        if ($res = $sql->db_Select("newsletter", "*", "newsletter_id=".(int)$newsletterId)) {
+            $newsletter = $sql->db_Fetch();
+        }
             
         if (!$newsletter) {
             $mes->addError(NLLAN_56); // Newsletter ID not available
@@ -254,10 +255,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // Load all newsletter preferences in a single query
         $prefs = [];
-        $prefRows = e107::getDb()->createQueryBuilder()
-            ->select('pref_name', 'pref_value')
-            ->from('newsletter_prefs')
-            ->fetchAll();
+        $db = e107::getDb();
+        $prefRows = array();
+        if ($prefRes = $db->db_Select("newsletter_prefs", "pref_name, pref_value", "")) {
+            while ($pRow = $db->db_Fetch()) {
+                $prefRows[] = $pRow;
+            }
+        }
         if (is_array($prefRows)) {
             foreach ($prefRows as $pRow) {
                 $prefs[$pRow['pref_name']] = $pRow['pref_value'];
@@ -462,12 +466,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $id = intval(str_replace(array('newsletter_', 'issue_'), '', (string) key($_POST['delete'])));
         
         if ($id > 0) {
-            $issues = $sql->createQueryBuilder()->from('newsletter')->where('newsletter_parent', $id)->count();
+            $issues = $sql->db_Count("newsletter", "*", "newsletter_parent=".(int)$id);
             
             if ($issues > 0) {
                 $mes->addError(e107::getParser()->lanVars(NLLAN_DELETE_REFUSED_ISSUES_REMAIN, ['x' => $issues]));
             } else {
-                $sql->createQueryBuilder()->delete('newsletter')->where('newsletter_id', $id)->execute();
+                $sql->db_Delete("newsletter", "newsletter_id=".(int)$id);
                 $mes->addSuccess(LAN_DELETED);
             }
         }
@@ -482,8 +486,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $id = intval(str_replace('newsletter_', '', (string) key($_POST['save_as_news'])));
 
         if ($id > 0) {
-            $nlRow = $sql->createQueryBuilder()->select('*')->from('newsletter')
-                ->where('newsletter_id', $id)->fetchRow();
+            $nlRow = false;
+            if ($res = $sql->db_Select("newsletter", "*", "newsletter_id=".(int)$id)) {
+                $nlRow = $sql->db_Fetch();
+            }
 
             if (!$nlRow) {
                 $mes->addError(NLLAN_SAVE_AS_NEWS_FAILED);
@@ -494,14 +500,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // Find or create the dedicated "Newsletters" category for saved newsletters
                 $catName = NLLAN_NEWS_CATEGORY_NAME;
                 $catSef  = eHelper::title2sef($catName);
-                $catRow  = $sql->createQueryBuilder()->select('*')->from('news_category')
-                    ->where('category_sef', $parser->toDB($catSef))->fetchRow();
+                $catRow = false;
+                if ($res = $sql->db_Select("news_category", "*", "category_sef='".$parser->toDB($catSef)."'")) {
+                    $catRow = $sql->db_Fetch();
+                }
 
                 if ($catRow) {
                     $catId = (int) $catRow['category_id'];
                 } else {
                     // Create it: SEF from name, order after existing categories (same rules as newspost.php)
-                    $catCount = $sql->createQueryBuilder()->from('news_category')->count();
+                    $catCount = $sql->db_Count("news_category");
                     $catId = (int) $sql->db_Insert('news_category', array(
                         'category_name'             => $parser->toDB($catName),
                         'category_sef'              => $parser->toDB($catSef),
@@ -564,10 +572,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // Load current preferences
-$prefRow = $sql->createQueryBuilder()->select('*')->from('newsletter_prefs')->where('pref_name', 'tracking_enabled')->fetchRow();
+$prefRow = false;
+if ($res = $sql->db_Select("newsletter_prefs", "*", "pref_name='tracking_enabled'")) {
+    $prefRow = $sql->db_Fetch();
+}
 $trackingEnabled = !empty($prefRow['pref_value']);
 
-$captchaPrefRow = $sql->createQueryBuilder()->select('*')->from('newsletter_prefs')->where('pref_name', 'captcha_enabled')->fetchRow();
+$captchaPrefRow = false;
+if ($res = $sql->db_Select("newsletter_prefs", "*", "pref_name='captcha_enabled'")) {
+    $captchaPrefRow = $sql->db_Fetch();
+}
 $captchaEnabled = !empty($captchaPrefRow['pref_value']);
 
 $ns = e107::getRender();
@@ -620,9 +634,12 @@ switch ($activeTab) {
         // Newsletter list + create/edit form
         
         // Show existing newsletters
-        $nlArray = $sql->createQueryBuilder()->select('*')->from('newsletter')
-            ->where('newsletter_parent', '0')
-            ->orderBy('newsletter_id', 'DESC')->fetchAll();
+        $nlArray = array();
+        if ($res = $sql->db_Select("newsletter", "*", "newsletter_parent=0 ORDER BY newsletter_id DESC")) {
+            while ($row = $sql->db_Fetch()) {
+                $nlArray[] = $row;
+            }
+        }
             
         if (!$nlArray) {
             $text .= "<div class='alert alert-info'>".NLLAN_05."</div>";
@@ -660,8 +677,10 @@ switch ($activeTab) {
             $id = intval($id);
             
             if ($id > 0) {
-                $editData = $sql->createQueryBuilder()->select('*')->from('newsletter')
-                    ->where('newsletter_id', $id)->fetchRow();
+                $editData = false;
+                if ($res = $sql->db_Select("newsletter", "*", "newsletter_id=".(int)$id)) {
+                    $editData = $sql->db_Fetch();
+                }
                     
                 if (!$editData) {
                     $mes->addError(NLLAN_56);

@@ -58,10 +58,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $mes->addError(NLLAN_INVALID_EMAIL);
         } else {
             // Check if already exists in user table with NEWSLETTER class
-            $existing = $sql->createQueryBuilder()
-                ->select('user_id', 'user_class')->from('user')
-                ->where('user_email', $tp->toDB($email))
-                ->fetchRow();
+            $existing = false;
+            if ($res = $sql->db_Select("user", "user_id, user_class", "user_email='".$tp->toDB($email)."'")) {
+                $existing = $sql->db_Fetch();
+            }
             
             if ($existing) {
                 // User exists - check if they have newsletter class, add it if missing
@@ -69,11 +69,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!in_array('3', $currentClasses)) {
                     $newClassList = implode(',', array_merge($currentClasses, ['3']));
                     
-                    $sql->createQueryBuilder()
-                        ->update('user')
-                        ->set('user_class', $tp->toDB($newClassList))
-                        ->where('user_id', (int)$existing['user_id'])
-                        ->execute();
+                    $sql->db_Update("user", array('user_class' => $newClassList, 'WHERE' => "user_id=".(int)$existing['user_id']));
                         
                     $mes->addSuccess(NLLAN_USER_EXISTS_CLASS_ADDED);
                 } else {
@@ -188,10 +184,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 
                 // Check if email already exists
-                $existing = $sql->createQueryBuilder()
-                    ->select('user_id')->from('user')
-                    ->where('user_email', $tp->toDB($email))
-                    ->fetchRow();
+                $existing = false;
+                if ($res = $sql->db_Select("user", "user_id", "user_email='".$tp->toDB($email)."'")) {
+                    $existing = $sql->db_Fetch();
+                }
                     
                 if ($existing) {
                     $skippedDuplicates[] = $email;
@@ -210,7 +206,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'user_class'     => '3', // NEWSLETTER class
                 ];
                 
-                if ($sql->createQueryBuilder()->insert('user')->valuesTyped($userData)->execute()) {
+                if ($sql->db_Insert("user", $userData)) {
                     $imported++;
                 } else {
                     $skipped++;
@@ -282,8 +278,12 @@ if (isset($_POST['clean_expired_pending'])) {
     exit;
 }
 // Get list of newsletters for dropdown
-$newsletters = $sql->createQueryBuilder()->select('newsletter_id', 'newsletter_title')
-    ->from('newsletter')->where('newsletter_parent', 0)->fetchAll();
+$newsletters = array();
+if ($res = $sql->db_Select("newsletter", "newsletter_id, newsletter_title", "newsletter_parent=0")) {
+    while ($nlRow = $sql->db_Fetch()) {
+        $newsletters[] = $nlRow;
+    }
+}
 
 $text = '';
 

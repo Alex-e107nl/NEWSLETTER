@@ -21,14 +21,18 @@ $userId = intval(varset($_GET['u'], 0));
 
 // Check if tracking is enabled for THIS specific newsletter (per-newsletter setting)
 if ($newsletterId > 0) {
-    $newsletter = $sql->createQueryBuilder()->select('newsletter_tracking')->from('newsletter')
-        ->where('newsletter_id', $newsletterId)->fetchRow();
+    $newsletter = false;
+    if ($res = $sql->db_Select("newsletter", "newsletter_tracking", "newsletter_id=".(int)$newsletterId)) {
+        $newsletter = $sql->db_Fetch();
+    }
     
     $trackingEnabled = !empty($newsletter['newsletter_tracking']);
 } else {
     // No newsletter ID - check global pref as fallback (legacy support)
-    $prefRow = $sql->createQueryBuilder()->select('*')->from('newsletter_prefs')
-        ->where('pref_name', 'tracking_enabled')->fetchRow();
+    $prefRow = false;
+    if ($res = $sql->db_Select("newsletter_prefs", "*", "pref_name='tracking_enabled'")) {
+        $prefRow = $sql->db_Fetch();
+    }
     $trackingEnabled = !empty($prefRow['pref_value']);
 }
 
