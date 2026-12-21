@@ -23,6 +23,63 @@ $tp = e107::getParser();
 // Load front-end language file (Dutch.php or English.php) which contains LAN_NL_SUBSCRIBE_* constants
 e107::lan('newsletter', false, true); // Front-end lan file
 
+/**
+ * Check if newsletter_pending has the pending_ip column (added in v2.18).
+ * Older installs may not have run the ALTER TABLE yet - we detect and degrade gracefully.
+ * Result is cached per-request in a static.
+ */
+function nl_pending_has_ip_column($sql)
+{
+    static $has = null;
+    if ($has === null) {
+        $has = false;
+        $res = $sql->db_Query("SHOW COLUMNS FROM ".MPREFIX."newsletter_pending LIKE 'pending_ip'");
+        if ($res && $sql->db_Fetch()) {
+            $has = true;
+        }
+    }
+    return $has;
+}
+
+/**
+ * Self-contained rate limiting for the subscribe form (no dependency on core flood handlers).
+ * Counts pending subscriptions per IP in the newsletter_pending table:
+ * max 10 per IP per day, and max 1 per 60 seconds.
+ * Fails open (returns false) if the column is missing or the check cannot run.
+ */
+function nl_check_rate_limit($sql)
+{
+    $ip = isset($_SERVER['REMOTE_ADDR']) ? substr($_SERVER['REMOTE_ADDR'], 0, 45) : '';
+    if ($ip === '' || !preg_match('/^[0-9a-fA-F.:]+$/', $ip)) {
+        return false;
+    }
+    if (!nl_pending_has_ip_column($sql)) {
+        return false; // column not added yet - skip limiting
+    }
+    $tp = e107::getParser();
+    $now = time();
+    $res = $sql->db_Select("newsletter_pending", "pending_id, pending_created_at", "pending_ip='".$tp->toDB($ip)."' AND pending_created_at > ".($now - 86400));
+    if (!$res) {
+        return false; // query failed - fail open
+    }
+    $count = 0;
+    $last = 0;
+    while ($row = $sql->db_Fetch()) {
+        $count++;
+        $ts = intval($row['pending_created_at']);
+        if ($ts > $last) {
+            $last = $ts;
+        }
+    }
+    if ($count >= 10) {
+        return true; // 10+ pending subscriptions from this IP in 24h
+    }
+    if ($count > 0 && ($now - $last) < 60) {
+        return true; // another submission within the last 60 seconds
+    }
+    return false;
+}
+
 // Check if captcha is enabled in plugin preferences (global setting)
 $captchaEnabled = false;
 $result = $sql->db_Select("newsletter_prefs", "*", "pref_name='captcha_enabled'");
@@ -46,12 +103,22 @@ if ($result && $row = $sql->db_Fetch()) {
         if (!$tokenOk) {
             $error = LAN_NL_SUBSCRIBE_TOKEN_ERROR;
         } else {
-            // Honeypot check - if filled, it's a bot
-            $honeypot = trim($_POST['website'] ?? '');
+            // Honeypot check - if filled, it's a bot.
+            // Array-safe: website[]=x would cause a TypeError (fatal) in trim() on PHP 8.
+            $honeypotRaw1 = (isset($_POST['website']) && !is_array($_POST['website'])) ? trim($_POST['website']) : '';
+            $honeypotRaw2 = (isset($_POST['url']) && !is_array($_POST['url'])) ? trim($_POST['url']) : '';
             
-            if (!empty($honeypot)) {
+            // Time trap - a human cannot read, fill in and submit the form in under 3 seconds.
+            // Missing/invalid/future timestamp means the submission did not come from our form.
+            $tsRaw = (isset($_POST['nl_ts']) && !is_array($_POST['nl_ts'])) ? intval($_POST['nl_ts']) : 0;
+            $tooFast = ($tsRaw <= 0 || $tsRaw > time() || (time() - $tsRaw) < 3);
+            
+            if ($honeypotRaw1 !== '' || $honeypotRaw2 !== '' || $tooFast) {
                 // Bot detected - silently fail (don't reveal we caught it)
                 $success = LAN_NL_SUBSCRIBE_SUCCESS_NEW; // Fake success to confuse bots
+            } elseif (nl_check_rate_limit($sql)) {
+                // Rate limited - visible generic error (a real human may hit this on shared/office IPs)
+                $error = LAN_NL_SUBSCRIBE_RATE_LIMITED;
             } else {
                 $name = trim($_POST['subscribe_name'] ?? '');
                 $email = trim($_POST['subscribe_email'] ?? '');
@@ -129,6 +196,13 @@ if ($result && $row = $sql->db_Fetch()) {
                                     'pending_expires_at' => $expiresAt,
                                     'pending_created_at' => time(),
                                 ];
+                                
+                                // Store visitor IP for rate limiting (v2.18+). Only if the column exists,
+                                // so installs that haven't run the ALTER TABLE yet keep working.
+                                if (nl_pending_has_ip_column($sql)) {
+                                    $visitorIp = isset($_SERVER['REMOTE_ADDR']) ? substr($_SERVER['REMOTE_ADDR'], 0, 45) : '';
+                                    $pendingData['pending_ip'] = preg_match('/^[0-9a-fA-F.:]+$/', $visitorIp) ? $visitorIp : '';
+                                }
                                 
                                 $insertResult = $sql->db_Insert("newsletter_pending", $pendingData);
                                 
@@ -227,10 +301,15 @@ if (!empty($info)) {
         $text .= "<form action='".e_SELF."' method='post' id='nlSubscribeForm'>";
         $text .= "<input type='hidden' name='e-token' value='".defset('e_TOKEN')."' />";
         
-        // Honeypot field - hidden from humans, catches bots
+        // Time trap - hidden timestamp; submissions faster than 3 seconds are rejected as bots
+        $text .= "<input type='hidden' name='nl_ts' value='".time()."' />";
+        
+        // Honeypot fields - hidden from humans, catch bots (two tempting names)
         $text .= "<div style='position: absolute; left: -9999px;' aria-hidden='true'>";
         $text .= "<label for='website'>Website (leave blank)</label>";
         $text .= "<input type='text' id='website' name='website' tabindex='-1' autocomplete='off' />";
+        $text .= "<label for='url'>URL (leave blank)</label>";
+        $text .= "<input type='text' id='url' name='url' tabindex='-1' autocomplete='off' />";
         $text .= "</div>";
         
         // Email field

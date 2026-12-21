@@ -56,6 +56,7 @@ define("LAN_NL_SUBSCRIBE_SUCCESS_NEW", "Merci pour votre inscription ! Vous rece
 define("LAN_NL_SUBSCRIBE_SUCCESS_EXISTING", "Merci ! Vous êtes désormais inscrit à notre newsletter.");
 define("LAN_NL_SUBSCRIBE_ALREADY", "Vous êtes déjà inscrit à notre newsletter.");
 define("LAN_NL_SUBSCRIBE_PENDING_EXISTS", "Un e-mail de confirmation a déjà été envoyé à cette adresse. Vérifiez votre boîte de réception - le lien expire après 24 heures.");
+define("LAN_NL_SUBSCRIBE_RATE_LIMITED", "Trop de tentatives d'inscription depuis votre connexion. Veuillez réessayer plus tard.");
 define("LAN_NL_SUBSCRIBE_ERROR", "Une erreur s'est produite lors du traitement de votre inscription. Veuillez réessayer plus tard.");
 define("LAN_NL_SUBSCRIBE_TOKEN_ERROR", "Requête invalide. Rafraîchissez la page et réessayez.");
 define("LAN_NL_SUBSCRIBE_CAPTCHA_FAILED", "Échec de la vérification captcha. Veuillez réessayer.");

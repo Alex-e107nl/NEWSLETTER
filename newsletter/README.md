@@ -1,18 +1,19 @@
 # e107 Newsletter Plugin
 
-A complete newsletter solution for [e107 CMS](https://e107.org) **v2.3.13+** with double opt-in subscription management, CSV import, and full Dutch/English support.
+A complete newsletter solution for [e107 CMS](https://e107.org) **v2.3.13+** with double opt-in subscription management, CSV import, anti-spam protected subscribe form, and full Dutch/English/French support.
 
 ## ✨ Key Features
 
 - **Newsletter creation & sending** — rich-text editor, custom headers/footers, batched delivery (25 per batch) for reliable sending
 - **Save as News** — one click turns any newsletter into a members-only news item (not public), stored in a dedicated "Newsletters" category that is created automatically; images and HTML are preserved and duplicate protection is built in
 - **Double opt-in subscriptions** — front-end subscribe menu sends a confirmation email with a signed token link; the user account is only created after clicking (auto-deletes pending entries after 24 hours)
+- **Anti-spam protection** — double honeypot fields, time trap, per-IP rate limiting and optional captcha on the subscribe form; see the [Anti-spam protection](#-anti-spam-protection) section
 - **Subscriber management** — add subscribers manually, bulk CSV import with preview & validation, view and manage all subscribers in the admin panel
 - **Pending Subscribers accordion** — collapsible overview of unconfirmed sign-ups with countdown timers and one-click cleanup of expired entries
 - **One-click unsubscribe** — signed, stateless unsubscribe links in every newsletter, plus a 24-hour "undo" option
 - **Delivery log** — full audit trail of sent/failed emails with error details
 - **Preferences** — optional captcha on subscribe forms, include site logo and latest news items in newsletters
-- **Fully translated** — English and Dutch included; all UI text uses language constants (no hardcoded strings)
+- **Fully translated** — English, Dutch and French included; all UI text uses language constants (no hardcoded strings)
 - **Requires e107 v2.3.13+** — built and tested against this stable release
 
 ## 🛠 Tech Stack
@@ -82,6 +83,32 @@ Plugin-specific preferences (Admin → Newsletter → Preferences):
 | Captcha toggle | Enables captcha on the public subscribe form |
 | Include logo | Adds site logo to newsletter header |
 | Include news / count | Inserts latest news items into newsletters |
+
+## 🛡 Anti-spam protection
+
+The public subscribe form is protected by several independent layers, checked in this order:
+
+| Layer | How it works | Bot response |
+|---|---|---|
+| **Double honeypot** | Two hidden fields (`website` and `url`) pushed off-screen; humans never see or fill them | Fake "success" message — no record, no email |
+| **Time trap** | Hidden `nl_ts` timestamp; submissions that are missing/invalid or faster than 3 seconds are rejected | Fake "success" message |
+| **Rate limiting** | Self-contained (no core flood-handler dependency): max **10 pending subscriptions per IP per 24h**, max **1 per 60 seconds**, counted via the `pending_ip` column | Visible generic error (so real humans on shared/office IPs know to wait) |
+| **Captcha** (optional) | e107 secure-image captcha, enabled via the plugin preference | Error on wrong code |
+| **Double opt-in** | Even if a bot slips through, the address stays *pending* until the confirmation link is clicked — unconfirmed addresses never become subscribers, and pending rows expire after 24h | — |
+
+Design notes:
+
+- Bot detections (honeypot/time trap) return a **fake success message** so bots can't tell they were caught; only rate limiting shows a real error, because a real human can legitimately hit it.
+- Rate limiting **fails open**: if the `pending_ip` column is missing (e.g. an install that hasn't run the ALTER below yet), the checks are silently skipped and everything else keeps working. The column's existence is detected once per request.
+- The honeypot check is array-safe (`website[]=x` would fatal on `trim()` in PHP 8 without the guard).
+
+> **Upgrade note (v2.18):** existing installs need one column added to enable rate limiting:
+>
+> ```sql
+> ALTER TABLE e107_newsletter_pending ADD COLUMN pending_ip varchar(45) NOT NULL DEFAULT '' AFTER pending_created_at;
+> ```
+>
+> Fresh installs get the column automatically from `newsletter_sql.php`.
 
 ## 💡 Usage Examples
 
@@ -194,6 +221,7 @@ Column headers are auto-detected (any header containing "mail"/"e-mail" and "nam
 | `pending_token` | varchar(64) | Indexed |
 | `pending_expires_at` | int(11) | Unix timestamp, indexed; expired rows cleaned on admin page load |
 | `pending_created_at` | int(11) | Unix timestamp |
+| `pending_ip` | varchar(45) | Visitor IP for rate limiting (v2.18+); empty on installs that haven't run the ALTER |
 
 ## 🤝 Contributing
 

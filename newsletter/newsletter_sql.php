@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS newsletter_pending (
   pending_token varchar(64) NOT NULL,
   pending_expires_at int(11) NOT NULL,
   pending_created_at int(11) NOT NULL,
+  pending_ip varchar(45) NOT NULL DEFAULT '',
   PRIMARY KEY (pending_id),
   UNIQUE KEY pending_email (pending_email),
   KEY pending_token (pending_token),
