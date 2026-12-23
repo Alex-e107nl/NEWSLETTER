@@ -66,6 +66,23 @@ define("NLLAN_TRACKING_HELP", "Activez pour voir quand les lecteurs ont ouvert l
 define("NLLAN_RECIPIENTS_ALL_MEMBERS", "Tous les membres");
 define("NLLAN_RECIPIENTS_CLASS", "Classe(s) d'utilisateurs spécifique(s)");
 define("NLLAN_RECIPIENTS_SELECTED", "Membres sélectionnés");
+define("NLLAN_RECIPIENTS_OF", "Destinataires de « [x] »");
+define("NLLAN_RECIPIENTS_TOTAL", "Total des destinataires : [x]");
+define("NLLAN_BACK_TO_NEWSLETTERS", "Retour à la liste des newsletters");
+// v2.23 - Envoi par lots (page de progression)
+define("NLLAN_NL_SENDING_OF", "Envoi : « [x] »");
+define("NLLAN_NL_SEND_KEEP_OPEN", "Veuillez laisser cette page ouverte jusqu'à la fin de l'envoi.");
+define("NLLAN_NL_SEND_PROGRESS", "Envoyés : [x] &nbsp;|&nbsp; Échecs : [y] &nbsp;|&nbsp; Total : [z]");
+define("NLLAN_NL_SEND_STOP", "Arrêter l'envoi");
+define("NLLAN_NL_SEND_STOPPED", "L'envoi a été arrêté.");
+define("NLLAN_NL_SEND_DONE", "Envoi terminé !");
+define("NLLAN_NL_SEND_NO_SESSION", "Aucune session d'envoi active trouvée pour cette newsletter.");
+// v2.23 - Texte de l'e-mail (était codé en dur EN/NL auparavant)
+define("NLLAN_LATEST_NEWS", "Dernières actualités");
+define("NLLAN_EMAIL_UNSUB_NOTE", "Vous avez reçu cet e-mail car vous êtes inscrit à notre newsletter.");
+define("NLLAN_EMAIL_UNSUB_LINK", "Se désinscrire");
+define("NLLAN_EMAIL_UNSUB_TAIL", "de cette liste de diffusion.");
+define("NLLAN_UNKNOWN_AUTHOR", "Inconnu");
 define("NLLAN_RECIPIENT_COUNT", "[x] abonné(s)");
 define("NLLAN_SEARCH_MEMBERS", "Rechercher un membre par nom ou e-mail...");
 define("NLLAN_SELECTED_MEMBERS", "Sélectionné(s)");

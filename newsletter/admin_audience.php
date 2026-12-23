@@ -483,7 +483,9 @@ $pendingResult = $sql->db_Select("newsletter_pending", "*", "ORDER BY pending_ex
         
         // Fetch ALL users and filter in PHP (more reliable than SQL FIND_IN_SET which seems to have issues)
         // Use simpler query without user_joined to avoid potential column issues
-        $query = "SELECT user_id, user_name, user_email, user_join, user_class FROM ".MPREFIX."user ORDER BY user_id LIMIT 200";
+        // v2.20: no LIMIT - the old LIMIT 200 truncated the list BEFORE class filtering,
+        // so subscribers with higher user_ids were never shown at all
+        $query = "SELECT user_id, user_name, user_email, user_join, user_class FROM ".MPREFIX."user ORDER BY user_id";
         
         $result = $sql->db_Query($query);
         
@@ -503,7 +505,7 @@ $pendingResult = $sql->db_Select("newsletter_pending", "*", "ORDER BY pending_ex
         
         // If no results from FIND_IN_SET, try approach 2: LIKE pattern matching (more flexible)
         if (empty($users)) {
-            $result = $sql->db_Query("SELECT user_id, user_name, user_email, user_join, user_class FROM ".MPREFIX."user WHERE user_class LIKE '%,3,%' OR user_class LIKE '3,%' OR user_class LIKE '%,3' OR user_class = '3' ORDER BY user_join DESC LIMIT 50");
+            $result = $sql->db_Query("SELECT user_id, user_name, user_email, user_join, user_class FROM ".MPREFIX."user WHERE user_class LIKE '%,3,' OR user_class LIKE '3,%' OR user_class LIKE '%,3' OR user_class = '3' ORDER BY user_join DESC");
             
             if ($result) {
                 while ($row = $sql->db_Fetch()) {
@@ -530,7 +532,12 @@ $pendingResult = $sql->db_Select("newsletter_pending", "*", "ORDER BY pending_ex
             $text .= "<div class='mb-3'><input type='text' id='recipientSearch' class='form-control' placeholder='" . NLLAN_SEARCH_RECIPIENTS . "' onkeyup='filterRecipientList()' /></div>";
             
             $text .= "<table class='table adminlist' id='recipientTable'>";
-            $text .= "<tr><th>".NLLAN_ID."</th><th>".NLLAN_NAME."</th><th>".NLLAN_LOG_EMAIL."</th><th>".NLLAN_JOINED."</th></tr>";
+            $text .= "<thead><tr>";
+            $text .= "<th style='cursor:pointer' onclick='sortRecipientTable(0)'>".NLLAN_ID." <span class='sort-arrow'></span></th>";
+            $text .= "<th style='cursor:pointer' onclick='sortRecipientTable(1)'>".NLLAN_NAME." <span class='sort-arrow'></span></th>";
+            $text .= "<th style='cursor:pointer' onclick='sortRecipientTable(2)'>".NLLAN_LOG_EMAIL." <span class='sort-arrow'></span></th>";
+            $text .= "<th style='cursor:pointer' onclick='sortRecipientTable(3)'>".NLLAN_JOINED." <span class='sort-arrow'></span></th>";
+            $text .= "</tr></thead><tbody>";
             
             foreach ($users as $user) {
                 $text .= "<tr>";
@@ -541,7 +548,13 @@ $pendingResult = $sql->db_Select("newsletter_pending", "*", "ORDER BY pending_ex
                 $text .= "</tr>";
             }
             
-            $text .= "</table>";
+            $text .= "</tbody></table>";
+            $text .= "<div class='d-flex justify-content-between align-items-center mt-2\">";
+            $text .= "<span class='text-muted' id='recipientPageInfo'></span>";
+            $text .= "<span>";
+            $text .= "<button type='button' class='btn btn-secondary' id='recipPrev' onclick='recipientPage(-1)'>&laquo;</button> ";
+            $text .= "<button type='button' class='btn btn-secondary' id='recipNext' onclick='recipientPage(1)'>&raquo;</button>";
+            $text .= "</span></div>";
         }
         
 
@@ -679,6 +692,95 @@ function togglePendingSection() {
         }, 300);
     }
 }
+
+// Recipient list: search, sort & pagination (v2.20)
+var recipState = { page: 1, perPage: 50, sortCol: -1, sortAsc: true };
+
+function filterRecipientList()
+{
+    recipState.page = 1;
+    renderRecipients();
+}
+
+function sortRecipientTable(col)
+{
+    if (recipState.sortCol === col) {
+        recipState.sortAsc = !recipState.sortAsc;
+    } else {
+        recipState.sortCol = col;
+        recipState.sortAsc = true;
+    }
+    renderRecipients();
+}
+
+function recipientPage(dir)
+{
+    recipState.page += dir;
+    renderRecipients();
+}
+
+function renderRecipients()
+{
+    var table = document.getElementById('recipientTable');
+    var searchEl = document.getElementById('recipientSearch');
+    if (!table || !searchEl) return;
+
+    var rows = Array.prototype.slice.call(table.tBodies[0].rows);
+    var search = (searchEl.value || '').toLowerCase();
+
+    // Filter by search text (all columns)
+    var visible = rows.filter(function(tr) {
+        return tr.textContent.toLowerCase().indexOf(search) !== -1;
+    });
+
+    // Sort (numeric-aware; dates are Y-m-d so they sort correctly as strings too)
+    if (recipState.sortCol >= 0) {
+        var col = recipState.sortCol;
+        var asc = recipState.sortAsc ? 1 : -1;
+        visible.sort(function(a, b) {
+            var av = a.cells[col] ? a.cells[col].textContent.trim() : '';
+            var bv = b.cells[col] ? b.cells[col].textContent.trim() : '';
+            var an = parseFloat(av), bn = parseFloat(bv);
+            if (!isNaN(an) && !isNaN(bn)) return (an - bn) * asc;
+            return av.localeCompare(bv) * asc;
+        });
+    }
+
+    // Re-append rows in sorted order
+    visible.forEach(function(tr) { table.tBodies[0].appendChild(tr); });
+
+    // Paginate
+    var total = visible.length;
+    var pages = Math.max(1, Math.ceil(total / recipState.perPage));
+    if (recipState.page > pages) recipState.page = pages;
+    if (recipState.page < 1) recipState.page = 1;
+    var start = (recipState.page - 1) * recipState.perPage;
+    rows.forEach(function(tr) { tr.style.display = 'none'; });
+    visible.forEach(function(tr, i) {
+        tr.style.display = (i >= start && i < start + recipState.perPage) ? '' : 'none';
+    });
+
+    // Page info + button states
+    var info = document.getElementById('recipientPageInfo');
+    if (info) {
+        var from = total === 0 ? 0 : start + 1;
+        var to = Math.min(start + recipState.perPage, total);
+        info.textContent = from + '-' + to + ' / ' + total;
+    }
+    var prev = document.getElementById('recipPrev');
+    var next = document.getElementById('recipNext');
+    if (prev) prev.disabled = (recipState.page <= 1);
+    if (next) next.disabled = (recipState.page >= pages);
+
+    // Sort arrows in headers
+    var ths = table.tHead.rows[0].cells;
+    for (var c = 0; c < ths.length; c++) {
+        var arrow = ths[c].querySelector('.sort-arrow');
+        if (arrow) arrow.textContent = (c === recipState.sortCol) ? (recipState.sortAsc ? '\u25B2' : '\u25BC') : '';
+    }
+}
+
+document.addEventListener('DOMContentLoaded', renderRecipients);
 </script>";
 $ns->tablerender(NLLAN_TAB_RECIPIENTS, $mes->render() . $text);
 

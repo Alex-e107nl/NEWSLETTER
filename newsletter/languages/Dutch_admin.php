@@ -66,6 +66,23 @@ define("NLLAN_TRACKING_HELP", "Schakel in om te zien wanneer lezers de e-mail he
 define("NLLAN_RECIPIENTS_ALL_MEMBERS", "Alle leden");
 define("NLLAN_RECIPIENTS_CLASS", "Specifieke gebruikersklasse(n)");
 define("NLLAN_RECIPIENTS_SELECTED", "Geselecteerde leden");
+define("NLLAN_RECIPIENTS_OF", "Ontvangers van '[x]'");
+define("NLLAN_RECIPIENTS_TOTAL", "Totaal ontvangers: [x]");
+define("NLLAN_BACK_TO_NEWSLETTERS", "Terug naar de nieuwsbrieflijst");
+// v2.23 - Gestapt verzenden (voortgangspagina)
+define("NLLAN_NL_SENDING_OF", "Verzenden: '[x]'");
+define("NLLAN_NL_SEND_KEEP_OPEN", "Houd deze pagina open totdat het verzenden is voltooid.");
+define("NLLAN_NL_SEND_PROGRESS", "Verzonden: [x] &nbsp;|&nbsp; Mislukt: [y] &nbsp;|&nbsp; Totaal: [z]");
+define("NLLAN_NL_SEND_STOP", "Stoppen met verzenden");
+define("NLLAN_NL_SEND_STOPPED", "Het verzenden is gestopt.");
+define("NLLAN_NL_SEND_DONE", "Verzenden voltooid!");
+define("NLLAN_NL_SEND_NO_SESSION", "Geen actieve sendsessie gevonden voor deze nieuwsbrief.");
+// v2.23 - Emailtekst (was voorheen hardcoded EN/NL)
+define("NLLAN_LATEST_NEWS", "Laatste nieuws");
+define("NLLAN_EMAIL_UNSUB_NOTE", "Je ontvangt deze e-mail omdat je bent ingeschreven voor onze nieuwsbrief.");
+define("NLLAN_EMAIL_UNSUB_LINK", "Uitschrijven");
+define("NLLAN_EMAIL_UNSUB_TAIL", "van deze mailinglijst.");
+define("NLLAN_UNKNOWN_AUTHOR", "Onbekend");
 define("NLLAN_RECIPIENT_COUNT", "[x] abonnee(s)");
 define("NLLAN_SEARCH_MEMBERS", "Zoek lid op naam of e-mail...");
 define("NLLAN_SELECTED_MEMBERS", "Geselecteerd");

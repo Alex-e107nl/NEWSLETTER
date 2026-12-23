@@ -21,6 +21,372 @@ require_once(e_HANDLER.'ren_help.php');
 require_once(e_HANDLER.'userclass_class.php'); // For r_userclass() helper
 require_once(__DIR__.'/handlers/newsletter_subscribers_class.php');
 require_once(__DIR__.'/handlers/nl_log.php');
+
+/**
+ * Count the recipients for a newsletter's stored recipient selection.
+ * Handles all three storage formats:
+ *   '' or '0'   -> all users
+ *   'class:X,Y' -> users in one or more user classes (deduplicated per user)
+ *   '1,2,3'     -> list of selected user IDs
+ */
+function nl_count_recipients($stored, $sql)
+{
+    $stored = (string) $stored;
+
+    if ($stored === '' || $stored === '0') {
+        // All users
+        $res = $sql->db_Query("SELECT COUNT(*) as cnt FROM ".MPREFIX."user");
+        if ($res && $row = $sql->db_Fetch()) {
+            return intval($row['cnt']);
+        }
+        return 0;
+    }
+
+    if (strpos($stored, 'class:') === 0) {
+        $classes = array_filter(array_map('intval', explode(',', substr($stored, 6))));
+        if (empty($classes)) {
+            return 0;
+        }
+        $ors = array();
+        foreach ($classes as $classId) {
+            $ors[] = "FIND_IN_SET('".$classId."', user_class)";
+        }
+        // COUNT over the user table with OR conditions deduplicates users in multiple classes automatically
+        $res = $sql->db_Query("SELECT COUNT(*) as cnt FROM ".MPREFIX."user WHERE ".implode(' OR ', $ors));
+        if ($res && $row = $sql->db_Fetch()) {
+            return intval($row['cnt']);
+        }
+        return 0;
+    }
+
+    // Selected user IDs (comma-separated list)
+    $userIds = array_filter(array_map('intval', explode(',', $stored)));
+    return count($userIds);
+}
+
+/**
+ * v2.23: Resolve a newsletter's stored recipient selection to a flat list of
+ * email addresses. The order is deterministic (ORDER BY user_name) because
+ * chunked sending resumes from a stored position offset.
+ * Handles all three storage formats:
+ *   '' or '0'   -> all users
+ *   'class:X,Y' -> users in one or more user classes (deduplicated)
+ *   '1,2,3'     -> list of selected user IDs
+ */
+function nl_resolve_recipients($stored, $sql)
+{
+    $stored = (string) $stored;
+    $recipients = array();
+
+    if ($stored === '' || $stored === '0') {
+        // All users
+        $res = $sql->db_Query("SELECT user_email FROM ".MPREFIX."user ORDER BY user_name");
+        if ($res) {
+            while ($row = $sql->db_Fetch()) {
+                $recipients[] = $row['user_email'];
+            }
+        }
+    } elseif (strpos($stored, 'class:') === 0) {
+        // User classes - deduplicate users that are in multiple classes
+        $classes = array_filter(array_map('intval', explode(',', substr($stored, 6))));
+        $seenEmails = array();
+        foreach ($classes as $classId) {
+            $res = $sql->db_Query("SELECT user_email FROM ".MPREFIX."user WHERE FIND_IN_SET('".$classId."', user_class) ORDER BY user_name");
+            if ($res) {
+                while ($row = $sql->db_Fetch()) {
+                    $key = strtolower(trim($row['user_email']));
+                    if ($key !== '' && !in_array($key, $seenEmails)) {
+                        $recipients[] = $row['user_email'];
+                        $seenEmails[] = $key;
+                    }
+                }
+            }
+        }
+    } else {
+        // Selected user IDs
+        $userIds = array_filter(array_map('intval', explode(',', $stored)));
+        if (!empty($userIds)) {
+            $res = $sql->db_Query("SELECT user_email FROM ".MPREFIX."user WHERE user_id IN (".implode(',', $userIds).") ORDER BY user_name");
+            if ($res) {
+                while ($row = $sql->db_Fetch()) {
+                    $recipients[] = $row['user_email'];
+                }
+            }
+        }
+    }
+
+    return array_values(array_unique(array_filter($recipients)));
+}
+
+/**
+ * v2.23: Chunked-send progress state, stored in the existing newsletter_prefs
+ * table (pref_name = nl_send_state_<id>) so NO schema change is needed.
+ * State: array(nid, pos, total, sent, failed, status, started)
+ * status: running | done | stopped
+ */
+function nl_load_send_state($newsletterId)
+{
+    $newsletterId = (int) $newsletterId;
+    $sql = e107::getDb();
+    $prefName = "nl_send_state_".$newsletterId;
+
+    if ($res = $sql->db_Select("newsletter_prefs", "pref_value", "pref_name='".$prefName."'")) {
+        if ($row = $sql->db_Fetch()) {
+            $state = json_decode($row['pref_value'], true);
+            if (is_array($state)) {
+                return $state;
+            }
+        }
+    }
+    return null;
+}
+
+function nl_save_send_state($newsletterId, $state)
+{
+    $newsletterId = (int) $newsletterId;
+    $sql = e107::getDb();
+    $sql->db_Replace("newsletter_prefs", array(
+        "pref_name"  => "nl_send_state_".$newsletterId,
+        "pref_value" => json_encode($state),
+    ));
+}
+
+/**
+ * v2.23: Send the next chunk (default 25 emails) of a running mailing.
+ * The ?ns.<id> send page calls this once per page load and auto-refreshes
+ * until the mailing is complete, so no single request runs long enough to
+ * hit PHP/proxy timeouts (this is what makes 700+ recipients reliable).
+ * Returns the updated state array, or null when there is no state.
+ */
+function nl_send_chunk($newsletterId, $chunkSize = 25)
+{
+    $newsletterId = (int) $newsletterId;
+    $state = nl_load_send_state($newsletterId);
+
+    if (!$state || varset($state['status']) !== 'running') {
+        return $state;
+    }
+
+    $sql = e107::getDb();
+    $parser = e107::getParser();
+
+    // The newsletter must still exist
+    if (!$res = $sql->db_Select("newsletter", "*", "newsletter_id=".$newsletterId)) {
+        $state['status'] = 'stopped';
+        nl_save_send_state($newsletterId, $state);
+        return $state;
+    }
+    $newsletter = $sql->db_Fetch();
+
+    $recipients = nl_resolve_recipients(varset($newsletter['newsletter_subscribers'], ''), $sql);
+    $state['total'] = count($recipients);
+    $batch = array_slice($recipients, (int) $state['pos'], (int) $chunkSize);
+
+    if (empty($batch)) {
+        $state['status'] = 'done';
+        nl_save_send_state($newsletterId, $state);
+        return $state;
+    }
+
+    require_once(e_HANDLER.'mail_manager_class.php');
+    require_once(__DIR__.'/handlers/nl_sign.php');
+    require_once(__DIR__.'/handlers/nl_log.php');
+
+    // Mailer options from e107 preferences
+    $pref = e107::getPref();
+    $mailerOptions = array();
+    if (!empty($pref['bulkmailer'])) {
+        $mailerOptions['mailer'] = $pref['bulkmailer'];
+    } elseif (!empty($pref['mailer'])) {
+        $mailerOptions['mailer'] = $pref['mailer'];
+    }
+
+    // Absolute site URL for links inside emails
+    $siteUrl = rtrim(varset($pref['site_url'], ''), '/');
+    if (empty($siteUrl)) {
+        $siteUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http")."://".varset($_SERVER['HTTP_HOST'], 'localhost');
+    }
+
+    $templateName = varset($newsletter['newsletter_template'], '');
+
+    // Newsletter plugin preferences (logo/news options)
+    $prefs = array();
+    if ($prefRes = $sql->db_Select("newsletter_prefs", "pref_name, pref_value", "")) {
+        while ($pRow = $sql->db_Fetch()) {
+            $prefs[$pRow['pref_name']] = $pRow['pref_value'];
+        }
+    }
+    $includeLogo = !empty($prefs['include_logo']);
+    $includeNews = !empty($prefs['include_news']);
+    $newsCount = !empty($prefs['news_count']) ? intval($prefs['news_count']) : 3;
+    $logoAlignment = !empty($prefs['logo_alignment']) && in_array($prefs['logo_alignment'], array('left', 'center', 'right'), true) ? $prefs['logo_alignment'] : 'center';
+
+    // Build logo HTML once per chunk (identical for every recipient)
+    $logoHtml = '';
+    if ($includeLogo) {
+        $siteLogo = varset(e107::getPref('sitelogo'), '');
+        if (!empty($siteLogo)) {
+            if (strpos($siteLogo, '{e_MEDIA') !== false) {
+                $logoUrl = $parser->thumbUrl($siteLogo, 'w=200', false, true);
+            } else {
+                $logoUrl = $parser->replaceConstants($siteLogo, 'full');
+            }
+
+            // Fallback for plain relative paths: SITEURL includes the install path
+            if (!preg_match('#^(https?:)?//#i', $logoUrl)) {
+                $logoUrl = preg_replace('#^(\.\./)+#', '', $logoUrl);
+                $logoUrl = rtrim(SITEURL, '/') . '/' . ltrim($logoUrl, '/');
+            }
+
+            $logoHtml = "<div style='text-align: " . $logoAlignment . "; margin-bottom: 20px;'>";
+            $logoHtml .= "<img src='" . htmlspecialchars($logoUrl) . "' alt='" . htmlspecialchars(varset(e107::getPref('site_name'), '')) . "' style='max-width: 200px; height: auto;' />";
+            $logoHtml .= "</div>";
+        }
+    }
+
+    // Build news HTML once per chunk (if enabled and news plugin is active)
+    $newsHtml = '';
+    if ($includeNews) {
+        try {
+            $result = $sql->db_Query(
+                "SELECT n.news_id, n.news_title, n.news_datestamp, n.news_author, n.news_summary, u.user_name
+                 FROM ".MPREFIX."news n
+                 LEFT JOIN ".MPREFIX."user u ON n.news_author = u.user_id
+                 ORDER BY n.news_datestamp DESC
+                 LIMIT ".$newsCount
+            );
+
+            if ($result) {
+                $newsItems = array();
+                while ($row = $sql->db_Fetch()) {
+                    $newsUrl = $siteUrl.'/news.php?extend.'.intval($row['news_id']);
+                    // v2.23: was hardcoded English "Unknown"
+                    $authorName = !empty($row['user_name']) ? $row['user_name'] : NLLAN_UNKNOWN_AUTHOR;
+
+                    $summary = strip_tags(varset($row['news_summary'], ''));
+                    $summary = htmlspecialchars(trim($summary));
+                    if (strlen($summary) > 150) {
+                        $summary = substr($summary, 0, 147).'...';
+                    }
+
+                    $newsItems[] = array(
+                        'title'   => htmlspecialchars($row['news_title']),
+                        'url'     => $newsUrl,
+                        'date'    => date('d-m-Y', intval($row['news_datestamp'])),
+                        'author'  => $authorName,
+                        'summary' => $summary,
+                    );
+                }
+
+                if (!empty($newsItems)) {
+                    $newsHtml = "<div style='margin-top: 30px; padding-top: 25px; border-top: 2px solid #e5e5e5;'>";
+                    // v2.23: was hardcoded Dutch "Laatste nieuws" - now translated EN/NL/FR
+                    $newsHtml .= "<h4 style='font-size: 18px; margin-bottom: 20px; color: #333; font-weight: bold;'>".NLLAN_LATEST_NEWS."</h4>";
+
+                    foreach ($newsItems as $item) {
+                        $newsHtml .= "<div style='margin-bottom: 20px; padding-bottom: 15px; border-bottom: 1px solid #e5e5e5;'>";
+                        $newsHtml .= "<a href='".$item['url']."' style='color: #428BCA; text-decoration: none; font-weight: bold; font-size: 15px;'>".$item['title']."</a>";
+                        if (!empty($item['summary'])) {
+                            $newsHtml .= "<p style='margin: 8px 0; color: #555; font-size: 13px; line-height: 1.5;'>".$item['summary']."</p>";
+                        }
+                        $newsHtml .= "<p style='margin: 0; color: #999; font-size: 12px;'>".$item['date']." &bull; ".$item['author']."</p>";
+                        $newsHtml .= "</div>";
+                    }
+
+                    $newsHtml .= "</div>";
+                }
+            }
+        } catch (Exception $e) {
+            // News plugin missing or query failed - silently skip the news block
+        }
+    }
+
+    // v2.23: keep ONE SMTP connection for the whole chunk instead of reconnecting
+    // for every email. bulkmail=true (below) also enables e107's built-in gentle
+    // pause every 10 emails; our old sleep(8) between batches is gone because the
+    // chunked page loads pace themselves.
+    $mailer = e107::getEmail($mailerOptions);
+    try {
+        $mailer->SMTPKeepAlive = true;
+    } catch (Throwable $e) {
+        // Mailer without this property - per-email reconnect is fine
+    }
+
+    $batchSent = 0;
+    $batchFailed = 0;
+
+    foreach ($batch as $email) {
+        // Signed unsubscribe token for this email + newsletter combination
+        $tokenData = $email.'|'.$newsletterId;
+        $unsubToken = nl_sign::sign($tokenData);
+        $unsubUrl = $siteUrl.'/e107_plugins/newsletter/nl_unsub.php?email='.urlencode($email).'&token='.$unsubToken.'&nl='.$newsletterId;
+
+        // Unsubscribe footer (v2.23: translated EN/NL/FR)
+        $unsubscribeHtml = "<p style='font-size: 12px; color: #666; text-align: center; margin-top: 30px;'>";
+        $unsubscribeHtml .= NLLAN_EMAIL_UNSUB_NOTE."<br/>";
+        $unsubscribeHtml .= "<a href='".$unsubUrl."' style='color: #666; text-decoration: underline;'>".NLLAN_EMAIL_UNSUB_LINK."</a> ".NLLAN_EMAIL_UNSUB_TAIL;
+        $unsubscribeHtml .= "</p>";
+
+        // Read tracking pixel if enabled for this newsletter (GDPR: off by default)
+        $trackingPixel = '';
+        if (!empty($newsletter['newsletter_tracking'])) {
+            $pixelUrl = $siteUrl.'/e107_plugins/newsletter/read.php?e='.urlencode($email).'&nl='.$newsletterId;
+            $trackingPixel = "<img src='".$pixelUrl."' width='1' height='1' alt='' style='display:block;border:none;' />";
+        }
+
+        $emailBody = "<div style='font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.6; color: #333;'>";
+        $emailBody .= $logoHtml;
+        $emailBody .= $parser->toHTML($newsletter['newsletter_text']);
+        $emailBody .= $newsHtml;
+        $emailBody .= $unsubscribeHtml;
+        $emailBody .= "</div>";
+
+        if (!empty($trackingPixel)) {
+            $emailBody .= $trackingPixel;
+        }
+
+        $eml = array(
+            'subject'      => $newsletter['newsletter_title'],
+            'body'         => $emailBody,
+            'html_message' => true,
+        );
+
+        if (!empty($templateName)) {
+            $eml['template'] = $templateName;
+        }
+
+        // v2.23: $bulkmail=true keeps the SMTP connection open across the chunk
+        $result = $mailer->sendEmail($email, $newsletter['newsletter_title'], $eml, true);
+
+        if ($result === true) {
+            $batchSent++;
+            nl_log::write('sent', array(
+                'email'            => $email,
+                'newsletter_id'    => $newsletterId,
+                'newsletter_title' => $newsletter['newsletter_title'],
+                'template'         => $templateName ?: 'default',
+            ));
+        } else {
+            $batchFailed++;
+            nl_log::write('failed', array(
+                'email'            => $email,
+                'newsletter_id'    => $newsletterId,
+                'newsletter_title' => $newsletter['newsletter_title'],
+                'error'            => is_string($result) ? $result : 'Unknown error',
+            ));
+        }
+    }
+
+    $state['pos'] += count($batch);
+    $state['sent'] += $batchSent;
+    $state['failed'] += $batchFailed;
+    if ($state['pos'] >= $state['total']) {
+        $state['status'] = 'done';
+    }
+    nl_save_send_state($newsletterId, $state);
+
+    return $state;
+}
 require_once(__DIR__.'/handlers/nl_csv.php');
 
 $mes = e107::getMessage();
@@ -160,305 +526,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
         
-        // Determine recipients based on stored selection
-        $recipients = [];
-        $subscriberData = varset($newsletter['newsletter_subscribers'], '');
-        
-        if ($subscriberData === '' || $subscriberData === '0') {
-            // All members - get users with class 3 or no class
-            $result = $sql->db_Query("SELECT user_id, user_email FROM ".MPREFIX."user WHERE FIND_IN_SET('3', user_class) OR user_class = '' ORDER BY user_name");
-            
-            if ($result) {
-                while ($row = $sql->db_Fetch()) {
-                    $recipients[] = $row['user_email'];
-                }
-            }
-        } elseif (strpos($subscriberData, 'class:') === 0) {
-            // Specific classes - extract class IDs and get users in those classes with deduplication
-            $classes = array_filter(explode(',', substr($subscriberData, 6)));
-            $seenEmails = []; // Track emails to avoid duplicates
-            
-            foreach ($classes as $classId) {
-                $result = $sql->db_Query("SELECT user_id, user_email FROM ".MPREFIX."user WHERE FIND_IN_SET('".intval($classId)."', user_class)");
-                
-                if ($result) {
-                    while ($row = $sql->db_Fetch()) {
-                        $email = strtolower(trim($row['user_email'])); // Normalize for comparison
-                        if (!in_array($email, $seenEmails)) {
-                            $recipients[] = $row['user_email'];
-                            $seenEmails[] = $email;
-                        }
-                    }
-                }
-            }
-        } else {
-            // Selected users - get specific user IDs
-            $userIds = array_map('intval', explode(',', $subscriberData));
-            
-            if (!empty($userIds)) {
-                // Build IN clause manually with proper integer values (already sanitized by intval)
-                $inClause = implode(',', $userIds);
-                $result = $sql->db_Query("SELECT user_id, user_email FROM ".MPREFIX."user WHERE user_id IN ({$inClause})");
-                
-                if ($result) {
-                    while ($row = $sql->db_Fetch()) {
-                        $recipients[] = $row['user_email'];
-                    }
-                }
-            }
+        // v2.23: chunked sending. Resolve recipients once to store the total,
+        // then persist progress in newsletter_prefs and continue batch-by-batch
+        // on the send page (?ns.<id>), so large mailings survive PHP/proxy timeouts.
+        $existingState = nl_load_send_state($newsletterId);
+        if ($existingState && $existingState['status'] === 'running') {
+            // A send is already running - continue it instead of starting over (no duplicates)
+            e107::redirect(e_SELF."?ns.".(int) $newsletterId);
+            exit;
         }
-        
-        // Remove duplicates and empty values
-        $recipients = array_unique(array_filter($recipients));
-        
+
+        $recipients = nl_resolve_recipients(varset($newsletter['newsletter_subscribers'], ''), $sql);
+
         if (empty($recipients)) {
             $mes->addError(NLLAN_NO_RECIPIENTS);
             $mes->moveToSession(); // persist messages across the redirect
             e107::redirect(e_SELF);
             exit;
         }
-        
-        // Batch sending configuration: prevents SMTP rate limiting and PHP timeouts
-        // for large recipient lists. Sends in chunks with a pause between batches.
-        $batchSize = 25;      // emails per batch
-        $batchDelay = 8;      // seconds to wait between batches
-        
-        // Send via e107 email handler with SMTP options
-        require_once(e_HANDLER.'mail_manager_class.php');
-        
-        // Get site email and mailer settings from e107 preferences
-        $pref = e107::getPref();
-        $siteEmail = varset($pref['site_email'], varset($pref['siteadminemail'], 'noreply@'.parse_url(e_BASE, PHP_URL_HOST)));
-        
-        // Force SMTP if configured, otherwise use default mailer
-        $mailerOptions = [];
-        if (!empty($pref['bulkmailer'])) {
-            $mailerOptions['mailer'] = $pref['bulkmailer'];
-        } elseif (!empty($pref['mailer'])) {
-            $mailerOptions['mailer'] = $pref['mailer'];
-        }
-        
-        // Get selected template (if any)
-        $templateName = varset($newsletter['newsletter_template'], '');
-        
-        // Generate unsubscribe link for each recipient
-        require_once(__DIR__.'/handlers/nl_sign.php');
-        
-        // ---- One-time setup: identical for every recipient, so build it ONCE (performance fix C1) ----
-        require_once(__DIR__.'/handlers/nl_log.php');
 
-        // Get site URL for absolute links in emails
-        $siteUrl = rtrim(e107::getPref('site_url'), '/');
-        if (empty($siteUrl)) {
-            $siteUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http") . "://" . $_SERVER['HTTP_HOST'];
-        }
+        nl_save_send_state($newsletterId, array(
+            "nid"     => (int) $newsletterId,
+            "pos"     => 0,
+            "total"   => count($recipients),
+            "sent"    => 0,
+            "failed"  => 0,
+            "status"  => "running",
+            "started" => time(),
+        ));
 
-        // Load all newsletter preferences in a single query
-        $prefs = [];
-        $db = e107::getDb();
-        $prefRows = array();
-        if ($prefRes = $db->db_Select("newsletter_prefs", "pref_name, pref_value", "")) {
-            while ($pRow = $db->db_Fetch()) {
-                $prefRows[] = $pRow;
-            }
-        }
-        if (is_array($prefRows)) {
-            foreach ($prefRows as $pRow) {
-                $prefs[$pRow['pref_name']] = $pRow['pref_value'];
-            }
-        }
-        $includeLogo = !empty($prefs['include_logo']);
-        $includeNews = !empty($prefs['include_news']);
-        $newsCount = !empty($prefs['news_count']) ? intval($prefs['news_count']) : 3;
-        $logoAlignment = !empty($prefs['logo_alignment']) && in_array($prefs['logo_alignment'], array('left', 'center', 'right'), true) ? $prefs['logo_alignment'] : 'center';
-
-        // Build logo HTML once (if enabled and logo exists)
-        $logoHtml = '';
-        if ($includeLogo) {
-            $siteLogo = varset(e107::getPref('sitelogo'), '');
-            if (!empty($siteLogo)) {
-                // Build a subdirectory-safe absolute URL using e107 core logic (same as e_event.php):
-                // - values containing {e_MEDIA...} placeholders are resolved via thumbUrl()
-                // - other values go through replaceConstants(..., 'full'), which prefixes the
-                //   install path, so installations in a subdirectory work too
-                if (strpos($siteLogo, '{e_MEDIA') !== false) {
-                    $logoUrl = e107::getParser()->thumbUrl($siteLogo, 'w=200', false, true);
-                } else {
-                    $logoUrl = e107::getParser()->replaceConstants($siteLogo, 'full');
-                }
-
-                // Fallback for plain relative paths: SITEURL includes the install path
-                // (e.g. https://example.com/sub), unlike a bare HTTP_HOST fallback which
-                // would point at the domain root where the image does not exist
-                if (!preg_match('#^(https?:)?//#i', $logoUrl)) {
-                    $logoUrl = preg_replace('#^(\.\./)+#', '', $logoUrl);
-                    $logoUrl = rtrim(SITEURL, '/') . '/' . ltrim($logoUrl, '/');
-                }
-
-                $logoHtml = "<div style='text-align: " . $logoAlignment . "; margin-bottom: 20px;'>";
-                $logoHtml .= "<img src='" . htmlspecialchars($logoUrl) . "' alt='" . htmlspecialchars(varset(e107::getPref('site_name'), '')) . "' style='max-width: 200px; height: auto;' />";
-                $logoHtml .= "</div>";
-            }
-        }
-
-        // Build news HTML once (if enabled and news plugin is active)
-        $newsHtml = '';
-        if ($includeNews) {
-            try {
-                $result = e107::getDb()->db_Query(
-                    "SELECT n.news_id, n.news_title, n.news_datestamp, n.news_author, n.news_summary, u.user_name 
-                     FROM ".MPREFIX."news n 
-                     LEFT JOIN ".MPREFIX."user u ON n.news_author = u.user_id 
-                     ORDER BY n.news_datestamp DESC 
-                     LIMIT ".$newsCount
-                );
-
-                if ($result) {
-                    $newsItems = [];
-                    while ($row = e107::getDb()->db_Fetch()) {
-                        $newsUrl = $siteUrl.'/news.php?extend.'.intval($row['news_id']);
-                        $authorName = !empty($row['user_name']) ? $row['user_name'] : 'Unknown';
-
-                        // Clean summary: strip HTML, limit length for email readability
-                        $summary = strip_tags(varset($row['news_summary'], ''));
-                        $summary = htmlspecialchars(trim($summary));
-                        if (strlen($summary) > 150) {
-                            $summary = substr($summary, 0, 147).'...';
-                        }
-
-                        $newsItems[] = [
-                            'title' => htmlspecialchars($row['news_title']),
-                            'url' => $newsUrl,
-                            'date' => date('d-m-Y', intval($row['news_datestamp'])),
-                            'author' => htmlspecialchars($authorName),
-                            'summary' => $summary,
-                        ];
-                    }
-
-                    if (!empty($newsItems)) {
-                        $newsHtml = "<div style='margin-top: 30px; padding-top: 25px; border-top: 2px solid #e5e5e5;'>";
-                        $newsHtml .= "<h4 style='font-size: 18px; margin-bottom: 20px; color: #333; font-weight: bold;'>Laatste nieuws</h4>"; // "Latest News" in Dutch
-
-                        foreach ($newsItems as $item) {
-                            $newsHtml .= "<div style='margin-bottom: 20px; padding-bottom: 15px; border-bottom: 1px solid #f0f0f0;'>";
-                            $newsHtml .= "<a href='".$item['url']."' style='color: #428BCA; text-decoration: none; font-weight: bold; font-size: 15px;'>".$item['title']."</a>";
-                            if (!empty($item['summary'])) {
-                                $newsHtml .= "<p style='margin: 8px 0; color: #555; font-size: 13px; line-height: 1.5;'>".$item['summary']."</p>";
-                            }
-                            $newsHtml .= "<p style='margin: 0; color: #888; font-size: 12px;'>".$item['date']." &bull; ".$item['author']."</p>";
-                            $newsHtml .= "</div>";
-                        }
-
-                        $newsHtml .= "</div>";
-                    }
-                }
-            } catch (Exception $e) {
-                // News plugin missing or query failed - silently skip the news block
-            }
-        }
-
-        $sentCount = 0;
-        $failedCount = 0;
-        $batchNum = 0;
-        foreach ($recipients as $email) {
-
-            // Pause between batches to avoid SMTP rate limiting
-            if ($batchSize > 0 && $batchNum > 0 && $batchNum % $batchSize === 0) {
-                sleep($batchDelay);
-            }
-            $batchNum++;
-
-            // Create signed unsubscribe token for this email + newsletter combination
-            // Use sign() directly to get a string token instead of array
-            $tokenData = $email.'|'.$newsletterId;
-            $unsubToken = nl_sign::sign($tokenData);
-            // Build absolute URL using site_url (not e_PLUGIN which is relative)
-            $unsubUrl = $siteUrl.'/e107_plugins/newsletter/nl_unsub.php?email='.urlencode($email).'&token='.$unsubToken.'&nl='.$newsletterId;
-            
-            // Add unsubscribe link to email body (without hr tag)
-            $unsubscribeHtml = "<p style='font-size: 12px; color: #666; text-align: center; margin-top: 30px;'>";
-            $unsubscribeHtml .= "You received this email because you are subscribed to our newsletter.<br/>";
-            $unsubscribeHtml .= "<a href='".$unsubUrl."' style='color: #666; text-decoration: underline;'>Unsubscribe</a> from this mailing list.";
-            $unsubscribeHtml .= "</p>";
-            
-            // Add read tracking pixel if enabled for this newsletter (GDPR: off by default)
-            $trackingPixel = '';
-            if (!empty($newsletter['newsletter_tracking'])) {
-                // Build absolute URL using site_url (not e_BASE which may be relative)
-                $pixelUrl = $siteUrl.'/e107_plugins/newsletter/read.php?e='.urlencode($email).'&nl='.$newsletterId;
-                
-                // Tracking pixel - some mail clients block remote images, which is expected behavior
-                $trackingPixel = "<img src='".$pixelUrl."' width='1' height='1' alt='' style='display:block;border:none;' />";
-            }
-            
-            // Build email body with optional logo at top, then content, then news, then unsubscribe link
-            // Wrap content in a container with explicit font sizing to override template CSS
-            $emailBody = "<div style='font-family: Arial, Helvetica, sans-serif; font-size: 14px; line-height: 1.6; color: #333;'>";
-            $emailBody .= $logoHtml; // Logo at top (if enabled)
-            $emailBody .= $tp->toHTML($newsletter['newsletter_text']); // Newsletter content
-            $emailBody .= $newsHtml; // Latest news items (if enabled)
-            $emailBody .= $unsubscribeHtml; // Unsubscribe link at bottom
-            $emailBody .= "</div>";
-            
-            // Only add tracking pixel if enabled (and don't let e107 process it further)
-            if (!empty($trackingPixel)) {
-                $emailBody .= $trackingPixel;
-            }
-            
-            $eml = [
-                'subject' => $newsletter['newsletter_title'],
-                'body' => $emailBody,
-                'html_message' => true,
-            ];
-            
-            // If template is selected, use it as the mail_send_style/template parameter
-            if (!empty($templateName)) {
-                $eml['template'] = $templateName;
-            }
-            
-            // Use e107's direct email sending with mailer options
-            $result = e107::getEmail($mailerOptions)->sendEmail($email, $newsletter['newsletter_title'], $eml);
-            
-            if ($result === true) {
-                $sentCount++;
-                
-                // Log successful send
-                require_once(__DIR__.'/handlers/nl_log.php');
-                nl_log::write('sent', [
-                    'email' => $email,
-                    'newsletter_id' => $newsletterId,
-                    'newsletter_title' => $newsletter['newsletter_title'],
-                    'template' => $templateName ?: 'default',
-                ]);
-            } else {
-                $failedCount++;
-                // Log failed send
-                require_once(__DIR__.'/handlers/nl_log.php');
-                nl_log::write('failed', [
-                    'email' => $email,
-                    'newsletter_id' => $newsletterId,
-                    'newsletter_title' => $newsletter['newsletter_title'],
-                    'error' => is_string($result) ? $result : 'Unknown error',
-                ]);
-            }
-        }
-        
-        $count = count($recipients);
-        
-        if ($sentCount > 0) {
-            $successMsg = e107::getParser()->lanVars(NLLAN_SENT_SUCCESS, ['x' => $sentCount]);
-            $mes->addSuccess($successMsg);
-        } else {
-            $mes->addError(NLLAN_SEND_ALL_FAILED);
-        }
-        
-        if ($failedCount > 0) {
-            $mes->addWarning(sprintf(NLLAN_SEND_PARTIAL, $failedCount));
-        }
-        
-        // Don't redirect immediately - let the message render first
-        // e107::redirect(e_SELF);
-        // exit;
+        e107::redirect(e_SELF."?ns.".(int) $newsletterId);
+        exit;
     }
     
     // Delete newsletter
@@ -618,6 +716,237 @@ function admin_config_adminmenu()
     e107::getNav()->admin($caption, 'main', $var);
 }
 
+// v2.21: ?vs.<id> = recipient overview page for one newsletter.
+// Rendered early (before the tab switch) and exited, so no edit-form/editor JS is loaded.
+if (e_QUERY && strpos(e_QUERY, 'vs.') === 0) {
+    $vsId = intval(substr(e_QUERY, 3));
+    $vsRow = false;
+    if ($vsId > 0 && $res = $sql->db_Select("newsletter", "*", "newsletter_id=".(int)$vsId)) {
+        $vsRow = $sql->db_Fetch();
+    }
+
+    $vsText = "<p><a href='".e_SELF."' class='btn btn-secondary'>&laquo; ".NLLAN_BACK_TO_NEWSLETTERS."</a></p>";
+
+    if (!$vsRow) {
+        $vsText .= "<div class='alert alert-danger'>".NLLAN_56."</div>"; // Newsletter ID not available
+    } else {
+        $vsStored = varset($vsRow['newsletter_subscribers'], '');
+        $vsUsers = array();
+        $vsRes = false;
+
+        if ($vsStored === '' || $vsStored === '0') {
+            // All users
+            $vsRes = $sql->db_Query("SELECT user_id, user_name, user_email FROM ".MPREFIX."user ORDER BY user_name");
+        } elseif (strpos($vsStored, 'class:') === 0) {
+            // Specific user classes - OR-conditions deduplicate users that are in multiple classes
+            $vsClasses = array_filter(array_map('intval', explode(',', substr($vsStored, 6))));
+            if (!empty($vsClasses)) {
+                $vsOrs = array();
+                foreach ($vsClasses as $vsClassId) {
+                    $vsOrs[] = "FIND_IN_SET('".$vsClassId."', user_class)";
+                }
+                $vsRes = $sql->db_Query("SELECT user_id, user_name, user_email FROM ".MPREFIX."user WHERE ".implode(' OR ', $vsOrs)." ORDER BY user_name");
+            }
+        } else {
+            // Selected user IDs
+            $vsIds = array_filter(array_map('intval', explode(',', $vsStored)));
+            if (!empty($vsIds)) {
+                $vsRes = $sql->db_Query("SELECT user_id, user_name, user_email FROM ".MPREFIX."user WHERE user_id IN (".implode(',', $vsIds).") ORDER BY user_name");
+            }
+        }
+
+        if ($vsRes) {
+            while ($vsUser = $sql->db_Fetch()) {
+                $vsUsers[] = $vsUser;
+            }
+        }
+
+        $vsText .= "<h4>".e107::getParser()->lanVars(NLLAN_RECIPIENTS_OF, array('x' => htmlspecialchars($vsRow['newsletter_title'])))."</h4>";
+        $vsText .= "<p class='text-muted'>".e107::getParser()->lanVars(NLLAN_RECIPIENTS_TOTAL, array('x' => count($vsUsers)))."</p>";
+
+        if (empty($vsUsers)) {
+            $vsText .= "<div class='alert alert-warning'>".NLLAN_NO_SUBSCRIBERS_FOUND."</div>";
+        } else {
+            $vsText .= "<div class='mb-3'><input type='text' id='recipientSearch' class='form-control' placeholder='".NLLAN_SEARCH_RECIPIENTS."' onkeyup='filterRecipientList()' /></div>";
+            $vsText .= "<table class='table adminlist' id='recipientTable'>";
+            $vsText .= "<thead><tr>";
+            $vsText .= "<th style='cursor:pointer' onclick='sortRecipientTable(0)'>".NLLAN_ID." <span class='sort-arrow'></span></th>";
+            $vsText .= "<th style='cursor:pointer' onclick='sortRecipientTable(1)'>".NLLAN_NAME." <span class='sort-arrow'></span></th>";
+            $vsText .= "<th style='cursor:pointer' onclick='sortRecipientTable(2)'>".NLLAN_LOG_EMAIL." <span class='sort-arrow'></span></th>";
+            $vsText .= "</tr></thead><tbody>";
+            foreach ($vsUsers as $vsUser) {
+                $vsText .= "<tr>";
+                $vsText .= "<td>".intval($vsUser['user_id'])."</td>";
+                $vsText .= "<td>".htmlspecialchars($vsUser['user_name'])."</td>";
+                $vsText .= "<td>".htmlspecialchars($vsUser['user_email'])."</td>";
+                $vsText .= "</tr>";
+            }
+            $vsText .= "</tbody></table>";
+            $vsText .= "<div class='d-flex justify-content-between align-items-center mt-2'>";
+            $vsText .= "<span class='text-muted' id='recipientPageInfo'></span>";
+            $vsText .= "<span>";
+            $vsText .= "<button type='button' class='btn btn-secondary' id='recipPrev' onclick='recipientPage(-1)'>&laquo;</button> ";
+            $vsText .= "<button type='button' class='btn btn-secondary' id='recipNext' onclick='recipientPage(1)'>&raquo;</button>";
+            $vsText .= "</span></div>";
+
+            // Search / sort / pagination JS (same behaviour as the recipients list in admin_audience.php)
+            $vsText .= "<script>
+var recipState = { page: 1, perPage: 50, sortCol: -1, sortAsc: true };
+
+function filterRecipientList()
+{
+    recipState.page = 1;
+    renderRecipients();
+}
+
+function sortRecipientTable(col)
+{
+    if (recipState.sortCol === col) {
+        recipState.sortAsc = !recipState.sortAsc;
+    } else {
+        recipState.sortCol = col;
+        recipState.sortAsc = true;
+    }
+    renderRecipients();
+}
+
+function recipientPage(dir)
+{
+    recipState.page += dir;
+    renderRecipients();
+}
+
+function renderRecipients()
+{
+    var table = document.getElementById('recipientTable');
+    var searchEl = document.getElementById('recipientSearch');
+    if (!table || !searchEl) return;
+
+    var rows = Array.prototype.slice.call(table.tBodies[0].rows);
+    var search = (searchEl.value || '').toLowerCase();
+
+    var visible = rows.filter(function(tr) {
+        return tr.textContent.toLowerCase().indexOf(search) !== -1;
+    });
+
+    if (recipState.sortCol >= 0) {
+        var col = recipState.sortCol;
+        var asc = recipState.sortAsc ? 1 : -1;
+        visible.sort(function(a, b) {
+            var av = a.cells[col] ? a.cells[col].textContent.trim() : '';
+            var bv = b.cells[col] ? b.cells[col].textContent.trim() : '';
+            var an = parseFloat(av), bn = parseFloat(bv);
+            if (!isNaN(an) && !isNaN(bn)) return (an - bn) * asc;
+            return av.localeCompare(bv) * asc;
+        });
+    }
+
+    visible.forEach(function(tr) { table.tBodies[0].appendChild(tr); });
+
+    var total = visible.length;
+    var pages = Math.max(1, Math.ceil(total / recipState.perPage));
+    if (recipState.page > pages) recipState.page = pages;
+    if (recipState.page < 1) recipState.page = 1;
+    var start = (recipState.page - 1) * recipState.perPage;
+    rows.forEach(function(tr) { tr.style.display = 'none'; });
+    visible.forEach(function(tr, i) {
+        tr.style.display = (i >= start && i < start + recipState.perPage) ? '' : 'none';
+    });
+
+    var info = document.getElementById('recipientPageInfo');
+    if (info) {
+        var from = total === 0 ? 0 : start + 1;
+        var to = Math.min(start + recipState.perPage, total);
+        info.textContent = from + '-' + to + ' / ' + total;
+    }
+    var prev = document.getElementById('recipPrev');
+    var next = document.getElementById('recipNext');
+    if (prev) prev.disabled = (recipState.page <= 1);
+    if (next) next.disabled = (recipState.page >= pages);
+
+    var ths = table.tHead.rows[0].cells;
+    for (var c = 0; c < ths.length; c++) {
+        var arrow = ths[c].querySelector('.sort-arrow');
+        if (arrow) arrow.textContent = (c === recipState.sortCol) ? (recipState.sortAsc ? '\u25B2' : '\u25BC') : '';
+    }
+}
+
+document.addEventListener('DOMContentLoaded', renderRecipients);
+</script>";
+        }
+    }
+
+    $ns->tablerender(LAN_PLUGIN_NEWSLETTER_NAME, $mes->render() . $vsText);
+    require_once(e_ADMIN.'footer.php');
+    exit;
+}
+// v2.23: ?nsstop.<id> = stop a running chunked send
+if (e_QUERY && strpos(e_QUERY, 'nsstop.') === 0) {
+    $stopId = intval(substr(e_QUERY, 7));
+    $stopState = nl_load_send_state($stopId);
+    if ($stopState && $stopState['status'] === 'running') {
+        $stopState['status'] = 'stopped';
+        nl_save_send_state($stopId, $stopState);
+    }
+    e107::redirect(e_SELF.'?ns.'.$stopId);
+    exit;
+}
+
+// v2.23: ?ns.<id> = chunked send progress page. Each visit sends the next
+// chunk (25 emails) and auto-refreshes until the mailing is complete or stopped.
+if (e_QUERY && strpos(e_QUERY, 'ns.') === 0) {
+    $nsId = intval(substr(e_QUERY, 3));
+    $nsState = nl_load_send_state($nsId);
+
+    if ($nsState && $nsState['status'] === 'running') {
+        $nsState = nl_send_chunk($nsId);
+    }
+
+    $nsTitle = '';
+    if ($res = $sql->db_Select("newsletter", "newsletter_title", "newsletter_id=".$nsId)) {
+        if ($nsRow = $sql->db_Fetch()) {
+            $nsTitle = $nsRow['newsletter_title'];
+        }
+    }
+
+    $nsText = "<p><a href='".e_SELF."' class='btn btn-secondary'>&laquo; ".NLLAN_BACK_TO_NEWSLETTERS."</a></p>";
+
+    if (!$nsState) {
+        $nsText .= "<div class='alert alert-warning'>".NLLAN_NL_SEND_NO_SESSION."</div>";
+    } else {
+        $nsTotal  = intval($nsState['total']);
+        $nsSent   = intval($nsState['sent']);
+        $nsFailed = intval($nsState['failed']);
+        $nsPos    = intval($nsState['pos']);
+        $nsPct    = ($nsTotal > 0) ? min(100, round(($nsPos / $nsTotal) * 100)) : 0;
+
+        $nsText .= "<h4>".e107::getParser()->lanVars(NLLAN_NL_SENDING_OF, array('x' => htmlspecialchars($nsTitle)))."</h4>";
+
+        if ($nsState['status'] === 'running') {
+            $nsText .= "<p class='text-muted'>".NLLAN_NL_SEND_KEEP_OPEN."</p>";
+            $nsText .= "<div class='progress mb-3' style='height: 24px;'><div class='progress-bar bg-success' role='progressbar' style='width: ".$nsPct."%; min-width: 3em; line-height: 24px;'>".$nsPct."%</div></div>";
+            $nsText .= "<p class='mb-3'>".e107::getParser()->lanVars(NLLAN_NL_SEND_PROGRESS, array('x' => $nsSent, 'y' => $nsFailed, 'z' => $nsTotal))."</p>";
+            $nsText .= "<p><a href='".e_SELF."?nsstop.".$nsId."' class='btn btn-danger'>".NLLAN_NL_SEND_STOP."</a></p>";
+            // Auto-continue: revisit this page to send the next chunk
+            $nsText .= "<script>
+setTimeout(function() { window.location.reload(); }, 2000);
+</script>";
+        } elseif ($nsState['status'] === 'stopped') {
+            $nsText .= "<div class='alert alert-info'>".NLLAN_NL_SEND_STOPPED."</div>";
+            $nsText .= "<div class='progress mb-3' style='height: 24px;'><div class='progress-bar bg-warning' role='progressbar' style='width: ".$nsPct."%; min-width: 3em; line-height: 24px;'>".$nsPct."%</div></div>";
+            $nsText .= "<p>".e107::getParser()->lanVars(NLLAN_NL_SEND_PROGRESS, array('x' => $nsSent, 'y' => $nsFailed, 'z' => $nsTotal))."</p>";
+        } else {
+            $nsText .= "<div class='alert alert-success'>".NLLAN_NL_SEND_DONE."</div>";
+            $nsText .= "<div class='progress mb-3' style='height: 24px;'><div class='progress-bar bg-success' role='progressbar' style='width: 100%; min-width: 3em; line-height: 24px;'>100%</div></div>";
+            $nsText .= "<p>".e107::getParser()->lanVars(NLLAN_NL_SEND_PROGRESS, array('x' => $nsSent, 'y' => $nsFailed, 'z' => $nsTotal))."</p>";
+        }
+    }
+
+    $ns->tablerender(LAN_PLUGIN_NEWSLETTER_NAME, $mes->render() . $nsText);
+    require_once(e_ADMIN.'footer.php');
+    exit;
+}
+
 // Main content based on tab
 switch ($activeTab) {
     case 'audience':
@@ -654,7 +983,9 @@ switch ($activeTab) {
             $text .= "<tr><td>".LAN_ID."</td><td>".LAN_NAME."</td><td>".NLLAN_07."</td><td class='center options'>".LAN_OPTIONS."</td></tr>";
             
             foreach ($nlArray as $data) {
-                $subscriberCount = count((new newsletter_subscribers($data['newsletter_subscribers']))->ids());
+                // v2.19: format-aware count - the old newsletter_subscribers class only understands
+                // its own \x01-separated format, so 'class:X' showed 0 and comma-lists showed 1
+                $subscriberCount = nl_count_recipients($data['newsletter_subscribers'], $sql);
                 
                 $text .= "<tr>";
                 $text .= "<td>".$data['newsletter_id']."</td>";
@@ -787,9 +1118,10 @@ switch ($activeTab) {
         // Scrollable member list container with fixed height and vertical scrollbar
         $text .= "<div id='memberListContainer' style='max-height: 400px; overflow-y: auto; border: 1px solid #ddd; padding: 0.5rem;'>";
         
-        // Get all users with newsletter class (or no class) for selection list - increased limit to handle more members
+        // v2.19: ALL users are selectable - removed the class-3/empty filter (regular members
+        // were hidden from the list and from search) and the LIMIT 500 (large sites were truncated)
         $sql = e107::getDb();
-        $result = $sql->db_Query("SELECT user_id, user_name, user_email FROM ".MPREFIX."user WHERE FIND_IN_SET('3', user_class) OR user_class = '' ORDER BY user_name LIMIT 500");
+        $result = $sql->db_Query("SELECT user_id, user_name, user_email FROM ".MPREFIX."user ORDER BY user_name");
         
         if ($result) {
             while ($row = $sql->db_Fetch()) {
@@ -928,34 +1260,8 @@ switch ($activeTab) {
             $recipientCount = 0;
             $subscriberData = varset($editData['newsletter_subscribers'], '');
             
-            if ($subscriberData === '' || $subscriberData === '0') {
-                // All members
-                $result = @$sql->db_Query("SELECT COUNT(*) as cnt FROM ".MPREFIX."user WHERE FIND_IN_SET('3', user_class) OR user_class = ''");
-                if ($result) {
-                    $row = $sql->db_Fetch();
-                    $recipientCount = intval($row['cnt']);
-                }
-            } elseif (strpos($subscriberData, 'class:') === 0) {
-                // Specific classes - count unique recipients (deduplicated across classes)
-                $classes = array_filter(explode(',', substr($subscriberData, 6)));
-                $seenEmails = [];
-                foreach ($classes as $classId) {
-                    $result = @$sql->db_Query("SELECT user_email FROM ".MPREFIX."user WHERE FIND_IN_SET('".intval($classId)."', user_class)");
-                    if ($result) {
-                        while ($row = $sql->db_Fetch()) {
-                            $email = strtolower(trim($row['user_email']));
-                            if (!in_array($email, $seenEmails)) {
-                                $seenEmails[] = $email;
-                            }
-                        }
-                    }
-                }
-                $recipientCount = count($seenEmails);
-            } else {
-                // Selected users
-                $userIds = array_filter(explode(',', $subscriberData));
-                $recipientCount = count($userIds);
-            }
+            // v2.19: format-aware count via helper (was inline logic with a too-narrow "all" filter)
+            $recipientCount = nl_count_recipients($subscriberData, $sql);
             
             // Replace [x] with actual count in confirmation message
             $confirmMsg = str_replace('[x]', $recipientCount, NLLAN_CONFIRM_SEND);

@@ -4,7 +4,7 @@ A complete newsletter solution for [e107 CMS](https://e107.org) **v2.3.13+** wit
 
 ## ✨ Key Features
 
-- **Newsletter creation & sending** — rich-text editor, custom headers/footers, batched delivery (25 per batch) for reliable sending
+- **Newsletter creation & sending** — rich-text editor, custom headers/footers, chunked delivery (25 per chunk with a live progress bar) that safely handles 700+ recipients and can be stopped and resumed without duplicates
 - **Save as News** — one click turns any newsletter into a members-only news item (not public), stored in a dedicated "Newsletters" category that is created automatically; images and HTML are preserved and duplicate protection is built in
 - **Double opt-in subscriptions** — front-end subscribe menu sends a confirmation email with a signed token link; the user account is only created after clicking (auto-deletes pending entries after 24 hours)
 - **Anti-spam protection** — double honeypot fields, time trap, per-IP rate limiting and optional captcha on the subscribe form; see the [Anti-spam protection](#-anti-spam-protection) section
@@ -50,7 +50,7 @@ Built as a native e107 plugin — no external dependencies. Uses e107 core APIs 
    ├── plugin.xml                # Plugin metadata
    ├── handlers/                 # Helper classes (nl_sign, nl_csv, nl_log)
    ├── images/                   # Plugin icons
-   └── languages/                # English & Dutch language files
+   └── languages/                # English, Dutch & French language files
    ```
 
 2. **Install the plugin**: go to *Admin → Manage plugins* (or *Update/Install*) and install "Newsletter". This runs `newsletter_sql.php` and creates:
@@ -146,10 +146,24 @@ $userData = [
 ### Sending a newsletter (admin_config.php)
 
 ```php
-// Batched delivery: 25 recipients per batch, 8s pause between batches
-$result = e107::getEmail($mailerOptions)->sendEmail($email, $newsletter['newsletter_title'], $eml);
+// Chunked delivery (v2.23): each load of the ?ns.<id> send page dispatches the
+// next 25 recipients; progress is stored in newsletter_prefs, so large mailings
+// never hit PHP/proxy timeouts. $bulkmail=true keeps ONE SMTP connection per chunk.
+$result = e107::getEmail($mailerOptions)->sendEmail($email, $newsletter['newsletter_title'], $eml, true);
 nl_log::write('sent', ['email' => $email, 'newsletter_id' => $newsletterId]);
 ```
+
+### Chunked sending & resume (v2.23)
+
+Sending a newsletter no longer runs as one long request:
+
+1. Click **Send** — the recipient list is resolved once and the total is stored as send state (`nl_send_state_<id>` row in `newsletter_prefs`; no schema change needed).
+2. You land on a progress page (`admin_config.php?ns.<id>`) that sends **25 emails per page load** and auto-continues every 2 seconds, showing a progress bar and *Sent / Failed / Total* counts.
+3. **Stop sending** halts the mailing at a chunk boundary; closing the browser simply pauses it.
+4. **Resume is duplicate-safe:** if a send is already running, clicking Send again continues the existing session instead of restarting — every recipient is delivered exactly once.
+5. Each recipient is still logged as `sent`/`failed` (with the SMTP error) in the delivery log.
+
+Because chunks are short requests, a 700-recipient mailing completes reliably even on shared hosting or behind proxies with aggressive timeouts.
 
 ### Save as News (admin_config.php)
 
@@ -229,7 +243,7 @@ Contributions are welcome! Please follow these guidelines:
 
 1. **Fork** the repository and create a feature branch (`git checkout -b feature/my-feature`).
 2. **Code style**:
-   - All user-facing text must use language constants — never hardcode strings (both `languages/English*.php` and `languages/Dutch*.php` must be updated together).
+   - All user-facing text must use language constants — never hardcode strings (`languages/English*.php`, `languages/Dutch*.php` and `languages/French*.php` must be updated together).
    - Database schema changes belong exclusively in `newsletter_sql.php`.
    - Never use Bootstrap `-sm` size classes (`btn-sm`, `form-control-sm`).
 3. **Test** your changes on a test site before submitting — especially the full double opt-in flow (subscribe → email → confirm → user created).
