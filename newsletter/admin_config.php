@@ -245,6 +245,16 @@ function nl_send_chunk($newsletterId, $chunkSize = 25)
     }
 
     // Build news HTML once per chunk (if enabled and news plugin is active)
+            // v2.24: only currently-visible news - skip scheduled items with a future
+            // news_start or expired news_end (same rule as e107's own news.php), so
+            // emailed links never point at hidden pages. Optionally restrict to one
+            // category via the news_category preference (0/empty = all categories).
+            $nowTs = time();
+            $newsWhere = "WHERE n.news_start <= ".$nowTs." AND (n.news_end = 0 OR n.news_end >= ".$nowTs.")";
+            $newsCatPref = !empty($prefs['news_category']) ? intval($prefs['news_category']) : 0;
+            if ($newsCatPref > 0) {
+                $newsWhere .= " AND n.news_category = ".$newsCatPref;
+            }
     $newsHtml = '';
     if ($includeNews) {
         try {
@@ -252,6 +262,7 @@ function nl_send_chunk($newsletterId, $chunkSize = 25)
                 "SELECT n.news_id, n.news_title, n.news_datestamp, n.news_author, n.news_summary, u.user_name
                  FROM ".MPREFIX."news n
                  LEFT JOIN ".MPREFIX."user u ON n.news_author = u.user_id
+                 ".$newsWhere."
                  ORDER BY n.news_datestamp DESC
                  LIMIT ".$newsCount
             );

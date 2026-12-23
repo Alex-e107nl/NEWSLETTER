@@ -83,6 +83,10 @@ define("NLLAN_EMAIL_UNSUB_NOTE", "Je ontvangt deze e-mail omdat je bent ingeschr
 define("NLLAN_EMAIL_UNSUB_LINK", "Uitschrijven");
 define("NLLAN_EMAIL_UNSUB_TAIL", "van deze mailinglijst.");
 define("NLLAN_UNKNOWN_AUTHOR", "Onbekend");
+// v2.24 - Nieuwscategorie-filter
+define("NLLAN_NEWS_CATEGORY", "Nieuwscategorie");
+define("NLLAN_NEWS_CATEGORY_ALL", "Alle categorieën");
+define("NLLAN_NEWS_CATEGORY_HELP", "Voeg alleen nieuwsberichten uit deze categorie toe aan nieuwsbrieven. Geplande items (toekomstige startdatum) worden nooit toegevoegd.");
 define("NLLAN_RECIPIENT_COUNT", "[x] abonnee(s)");
 define("NLLAN_SEARCH_MEMBERS", "Zoek lid op naam of e-mail...");
 define("NLLAN_SELECTED_MEMBERS", "Geselecteerd");

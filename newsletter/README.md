@@ -82,7 +82,8 @@ Plugin-specific preferences (Admin → Newsletter → Preferences):
 |---|---|
 | Captcha toggle | Enables captcha on the public subscribe form |
 | Include logo | Adds site logo to newsletter header |
-| Include news / count | Inserts latest news items into newsletters |
+| Include news / count | Inserts the latest *visible* news items into newsletters (scheduled items with a future start date are always skipped, so emailed links never 404) |
+| News category (v2.24) | Limits the latest-news block to one news category; "All categories" by default |
 
 ## 🛡 Anti-spam protection
 

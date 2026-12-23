@@ -83,6 +83,10 @@ define("NLLAN_EMAIL_UNSUB_NOTE", "Vous avez reçu cet e-mail car vous êtes insc
 define("NLLAN_EMAIL_UNSUB_LINK", "Se désinscrire");
 define("NLLAN_EMAIL_UNSUB_TAIL", "de cette liste de diffusion.");
 define("NLLAN_UNKNOWN_AUTHOR", "Inconnu");
+// v2.24 - Filtre par catégorie d'actualités
+define("NLLAN_NEWS_CATEGORY", "Catégorie d'actualités");
+define("NLLAN_NEWS_CATEGORY_ALL", "Toutes les catégories");
+define("NLLAN_NEWS_CATEGORY_HELP", "N'inclure que les actualités de cette catégorie dans les newsletters. Les articles programmés (date de début future) ne sont jamais inclus.");
 define("NLLAN_RECIPIENT_COUNT", "[x] abonné(s)");
 define("NLLAN_SEARCH_MEMBERS", "Rechercher un membre par nom ou e-mail...");
 define("NLLAN_SELECTED_MEMBERS", "Sélectionné(s)");

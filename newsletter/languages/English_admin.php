@@ -85,6 +85,10 @@ return [
     'NLLAN_EMAIL_UNSUB_LINK' => "Unsubscribe",
     'NLLAN_EMAIL_UNSUB_TAIL' => "from this mailing list.",
     'NLLAN_UNKNOWN_AUTHOR' => "Unknown",
+    // v2.24 - News category filter preference
+    'NLLAN_NEWS_CATEGORY' => "News category",
+    'NLLAN_NEWS_CATEGORY_ALL' => "All categories",
+    'NLLAN_NEWS_CATEGORY_HELP' => "Only include news items from this category in newsletters. Scheduled items (future start date) are never included.",
     'NLLAN_RECIPIENT_COUNT' => "[x] recipient(s)",
     'NLLAN_SEARCH_MEMBERS' => "Search member by name or email...",
     'NLLAN_SELECTED_MEMBERS' => "Selected",

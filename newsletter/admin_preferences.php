@@ -30,6 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_prefs'])) {
     $include_logo = isset($_POST['nl_include_logo']) ? 1 : 0;
     $include_news = isset($_POST['nl_include_news']) ? 1 : 0; // Will be 0 if unchecked
     $news_count = intval(varset($_POST['nl_news_count'], 3));
+    $news_category = intval(varset($_POST['nl_news_category'], 0)); // v2.24: 0 = all categories
     $logo_alignment = varset($_POST['nl_logo_alignment'], 'center');
     if (!in_array($logo_alignment, array('left', 'center', 'right'), true)) {
         $logo_alignment = 'center';
@@ -43,6 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_prefs'])) {
         'include_logo'    => (string) $include_logo,
         'include_news'    => (string) $include_news,
         'news_count'      => (string) $news_count,
+        'news_category'   => (string) $news_category, // v2.24
         'logo_alignment'  => $logo_alignment,
     ];
     
@@ -131,10 +133,35 @@ $text .= "<label for='nl_news_count' class='form-label'>".NLLAN_NEWS_COUNT."</la
 $text .= "<input type='number' class='form-control' id='nl_news_count' name='nl_news_count' value='".$newsCount."' min='1' max='10' style='max-width: 150px;' />";
 $text .= "</div>";
 
-// JavaScript to toggle news count field visibility
+// v2.24: News category filter (0/All = no filter). Scheduled news items are
+// never included regardless of this setting (see nl_send_chunk() in admin_config.php).
+$newsCatPrefRow = false;
+if ($res = $sql->db_Select("newsletter_prefs", "*", "pref_name='news_category'")) {
+    $newsCatPrefRow = $sql->db_Fetch();
+}
+$newsCategory = !empty($newsCatPrefRow['pref_value']) ? intval($newsCatPrefRow['pref_value']) : 0;
+
+$text .= "<div class='mb-3' id='news-category-field' style='".($includeNews ? '' : 'display:none;')."'>";
+$text .= "<label for='nl_news_category' class='form-label'>".NLLAN_NEWS_CATEGORY."</label>";
+$text .= "<select class='form-select' id='nl_news_category' name='nl_news_category' style='max-width: 300px;'>";
+$text .= "<option value='0' ".($newsCategory === 0 ? 'selected' : '').">".NLLAN_NEWS_CATEGORY_ALL."</option>";
+// NOTE: the e107 news_category table uses category_id/category_name (no "news_" prefix)
+$catRes = $sql->db_Select("news_category", "category_id, category_name", "ORDER BY category_name", true);
+if ($catRes) {
+    while ($catRow = $sql->db_Fetch()) {
+        $catId = intval($catRow['category_id']);
+        $text .= "<option value='".$catId."' ".($newsCategory === $catId ? 'selected' : '').">".htmlspecialchars($catRow['category_name'])."</option>";
+    }
+}
+$text .= "</select>";
+$text .= "<div class='form-text text-muted small'>".NLLAN_NEWS_CATEGORY_HELP."</div>";
+$text .= "</div>";
+
+// JavaScript to toggle news count/category field visibility
 $text .= "<script>
 document.getElementById('nl_include_news').addEventListener('change', function() {
     document.getElementById('news-count-field').style.display = this.checked ? '' : 'none';
+    document.getElementById('news-category-field').style.display = this.checked ? '' : 'none';
 });
 </script>";
 
